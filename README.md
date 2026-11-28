@@ -1,134 +1,98 @@
 # AI Workout Planner (AdaptiveFit)
 
-Full-stack app: React + Vite client, Express + Mongoose server, AI workout-plan generation with Gemini.
+AdaptiveFit is a full-stack workout planner with personalized plans, workout
+logging, progress analytics, and adaptive recommendations. The web client is
+built with React, TypeScript, and Vite; the API uses Express, TypeScript, and
+MongoDB/Mongoose, with Gemini for plan generation.
 
-## Architecture
+## Project structure
 
-- Frontend: Vercel
-- Backend API: Render
-- Database: MongoDB Atlas
-- AI: Gemini API
+```text
+.
+├── client/
+│   ├── public/                 # Static public assets
+│   └── src/
+│       ├── api/                # HTTP client
+│       ├── components/         # Shared, onboarding, and planner UI
+│       ├── pages/              # Route-level screens
+│       ├── services/           # Client-side API/domain services
+│       ├── types/
+│       └── validation/
+└── server/
+    └── src/
+        ├── config/
+        ├── controllers/
+        ├── middleware/
+        ├── models/
+        ├── routes/
+        ├── services/
+        │   ├── adaptation/
+        │   └── prompts/
+        ├── validators/
+        └── @types/
+```
 
 ## Prerequisites
 
-- Node.js 20+
-- MongoDB Atlas connection string or a running MongoDB instance
-- Gemini API key
-- Vercel app URL for the frontend
+- Node.js 20 or newer and npm
+- MongoDB connection string (local MongoDB or Atlas)
+- Gemini API key for workout plan generation
 
-## Environment variables
+## Configure environment
 
-Create the required local environment files before running the app:
+Create local environment files from the examples:
 
-### Frontend
-
-`client/.env.example`
-
-```env
-VITE_API_URL=http://localhost:5000/api
+```bash
+[ -f server/.env ] || cp server/.env.example server/.env
+[ -f client/.env ] || cp client/.env.example client/.env
 ```
 
-### Backend
+Set `MONGODB_URI`, `JWT_SECRET`, and `GEMINI_API_KEY` in `server/.env`.
+The backend example uses port `5000`; the client API URL defaults to
+`http://localhost:5000/api`. Keep real credentials out of version control.
 
-`server/.env.example`
+## Install dependencies
 
-```env
-NODE_ENV=development
-PORT=5000
-MONGODB_URI=
-JWT_SECRET=
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-3.8-flash
-CLIENT_URL=http://localhost:5173
+```bash
+cd client && npm ci
+cd ../server && npm ci
 ```
 
-Do not commit real secrets. Keep `.env` files local and ignore them in git.
+## Run locally
 
-## Local development
-
-Two terminals must be running for the app to work.
-
-### Terminal 1 — API server
+Start the API in one terminal:
 
 ```bash
 cd server
-npm install
-cp .env.example .env
-# fill in your local values
 npm run dev
 ```
 
-### Terminal 2 — frontend
+Start the client in another terminal:
 
 ```bash
 cd client
-npm install
-cp .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:5173` in the browser.
+Open [http://localhost:5173](http://localhost:5173). The API health check is
+available at `http://localhost:5000/api/health`.
 
-## Production deployment notes
-
-### Frontend (Vercel)
-
-- Set the Vercel project to the `client` directory.
-- Set `VITE_API_URL` to the Render backend URL, for example:
-
-```env
-VITE_API_URL=https://YOUR-RENDER-SERVICE.onrender.com/api
-```
-
-- Add a SPA rewrite in Vercel for client-side routes such as `/planner`, `/history`, and `/workout/:id`.
-
-### Backend (Render)
-
-- Set the Render build command to `npm install --include=dev && npm run build`
-- Set the start command to `npm start`
-- Configure the environment variables in Render:
-
-```env
-NODE_ENV=production
-PORT=10000
-MONGODB_URI=mongodb+srv://...
-JWT_SECRET=
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-3.8-flash
-CLIENT_URL=https://YOUR-VERCEL-APP.vercel.app
-```
-
-### Database and AI
-
-- MongoDB Atlas should be used for the production database.
-- Gemini API is server-side only; never call it from the frontend.
-
-## Production verification
+## Build, lint, and test
 
 ```bash
-cd client && npm run build
+cd client && npm run build && npm run lint
 cd ../server && npm run build
 ```
 
-The backend health endpoint should respond on:
+The server defines `npm test`, but currently discovers zero compiled tests:
+its TypeScript configuration excludes `*.test.ts` files from the build.
 
-```bash
-curl http://localhost:5000/api/health
-```
+## Deployment
 
-## Scripts
-
-### Client
-
-```bash
-npm run dev
-npm run build
-npm run lint
-```
-
-### Server
-
-```bash
-npm run build
-npm start
-```
+- **Client:** deploy the `client/` directory to Vercel and set `VITE_API_URL`
+  to the deployed API URL.
+- **API:** deploy the `server/` directory to a Node.js host such as Render.
+  Build with `npm install --include=dev && npm run build`, then start with
+  `npm start`.
+- Configure production MongoDB, JWT, Gemini, and client-origin environment
+  variables on the API host. Gemini credentials belong on the server only.

@@ -8,6 +8,7 @@ pnpm-debug.log*
 # Build outputs
 dist/
 build/
+.next/
 .out/
 .cache/
 .temp/
@@ -28,6 +29,8 @@ build/
 # OS
 .DS_Store
 Thumbs.db
+__pycache__/
+*.py[cod]
 
 # Logs
 logs/

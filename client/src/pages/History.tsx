@@ -73,32 +73,6 @@ const History: React.FC = () => {
   if (workoutLogs.length === 0) {
     return (
       <div className="min-h-screen bg-gray-50">
-        <header className="bg-white shadow-md">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between h-16">
-              <div className="flex">
-                <div className="flex-shrink-0 flex items-center">
-                  <h1 className="text-xl font-semibold text-gray-800">AI Workout Planner</h1>
-                </div>
-                <div className="hidden md:block">
-                  <div className="ml-10 flex items-baseline space-x-4">
-                    <a href="/dashboard" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900">Dashboard</a>
-                    <a href="/planner" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900">Planner</a>
-                    <a href="/analytics" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900 analytics">Analytics</a>
-                  </div>
-                </div>
-              </div>
-              <div className="flex-shrink-0">
-                <div className="flex items-center">
-                  <span className="text-sm font-medium text-gray-500">Welcome, User</span>
-                  <div className="ml-3 h-8 w-8 bg-gray-200 rounded-full flex items-center justify-center">
-                    <span className="text-sm font-medium text-gray-600">U</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
         <main>
           <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
             <div className="px-4 py-6 sm:px-0">
@@ -120,32 +94,7 @@ const History: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex">
-              <div className="flex-shrink-0 flex items-center">
-                <h1 className="text-xl font-semibold text-gray-800">AI Workout Planner</h1>
-              </div>
-              <div className="hidden md:block">
-                <div className="ml-10 flex items-baseline space-x-4">
-                  <a href="/dashboard" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900">Dashboard</a>
-                  <a href="/planner" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900">Planner</a>
-                  <a href="/analytics" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900 analytics">Analytics</a>
-                </div>
-              </div>
-            </div>
-            <div className="flex-shrink-0">
-              <div className="flex items-center">
-                <span className="text-sm font-medium text-gray-500">Welcome, User</span>
-                <div className="ml-3 h-8 w-8 bg-gray-200 rounded-full flex items-center justify-center">
-                  <span className="text-sm font-medium text-gray-600">U</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
+      
       <main>
         <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
           <div className="px-4 py-6 sm:px-0">
