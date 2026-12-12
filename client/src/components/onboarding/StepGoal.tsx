@@ -5,44 +5,44 @@ import SelectionCard from './SelectionCard';
 const GOAL_OPTIONS: ReadonlyArray<{ value: FitnessGoal; label: string; description: string }> = [
   {
     value: 'general_fitness',
-    label: 'General Fitness',
-    description: 'Build a consistent routine and feel better day to day.',
+    label: 'General fitness',
+    description: 'Build a consistent routine and feel better day to day',
   },
   {
     value: 'strength',
     label: 'Strength',
-    description: 'Get stronger and build muscle over time.',
+    description: 'Get stronger and build muscle over time',
   },
   {
     value: 'endurance',
     label: 'Endurance',
-    description: 'Improve stamina and cardiovascular fitness.',
+    description: 'Improve stamina and cardiovascular capacity',
   },
   {
     value: 'sports_performance',
-    label: 'Sports Performance',
-    description: 'Train to perform better in the sport you play.',
+    label: 'Sports performance',
+    description: 'Train to perform better in the sport you play',
   },
   {
     value: 'mobility',
     label: 'Mobility',
-    description: 'Move more freely and support healthy joints.',
+    description: 'Move more freely and support healthy joints',
   },
   {
     value: 'weight_management',
-    label: 'Healthy Weight Management',
-    description: 'Use regular, sustainable training to support your goals.',
+    label: 'Healthy weight management',
+    description: 'Use regular, sustainable training to support your goals',
   },
 ];
 
 const StepGoal = ({ value, onChange }: StepProps) => (
   <div className="space-y-6">
     <div>
-      <h2 id="onboarding-goal-heading" className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+      <h2 id="onboarding-goal-heading" className="text-xl font-medium tracking-tight text-ink">
         What is your main fitness goal?
       </h2>
-      <p className="mt-2 text-sm leading-relaxed text-slate-500">
-        Pick the one that matters most right now — you can change it any time.
+      <p className="mt-1.5 text-sm text-ink-secondary">
+        Pick the priority right now — you can change it at any time
       </p>
     </div>
 

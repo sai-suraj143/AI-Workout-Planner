@@ -31,9 +31,9 @@ const Register = () => {
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
     setFormError(null);
-    setFieldErrors(prev => ({ ...prev, [name]: undefined }));
+    setFieldErrors((prev) => ({ ...prev, [name]: undefined }));
   };
 
   // Mirrors server/src/validators/authValidators.ts -> registerSchema
@@ -88,7 +88,7 @@ const Register = () => {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Start building a workout plan that adapts to your goals, schedule and progress."
+      subtitle="Build a weekly training plan around your schedule, equipment, and goals"
       footer={
         <>
           Already have an account?{' '}
@@ -98,14 +98,14 @@ const Register = () => {
         </>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <TextField
           id="name"
           name="name"
           label="Full name"
           icon={<UserIcon />}
           autoComplete="name"
-          placeholder="Alex Carter"
+          placeholder="Jordan Patel"
           value={formData.name}
           onChange={handleChange}
           error={fieldErrors.name}
@@ -151,10 +151,9 @@ const Register = () => {
           toggleLabel="Confirm password"
         />
 
-        {/* Validation / error message area */}
         <FormError message={formError} />
 
-        <button type="submit" disabled={isLoading} className="af-btn-primary">
+        <button type="submit" disabled={isLoading} className="af-btn-primary w-full">
           {isLoading ? (
             <>
               <SpinnerIcon />

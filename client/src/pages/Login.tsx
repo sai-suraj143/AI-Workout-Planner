@@ -23,9 +23,9 @@ const Login = () => {
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
     setFormError(null);
-    setFieldErrors(prev => ({ ...prev, [name]: undefined }));
+    setFieldErrors((prev) => ({ ...prev, [name]: undefined }));
   };
 
   // Mirrors server/src/validators/authValidators.ts -> loginSchema
@@ -54,7 +54,6 @@ const Login = () => {
     try {
       await login({ email: formData.email.trim(), password: formData.password });
     } catch (err: any) {
-      // Handle API error
       if (err.response?.data?.message) {
         setFormError(err.response.data.message);
       } else {
@@ -65,18 +64,18 @@ const Login = () => {
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Sign in to your AdaptiveFit account and let our AI build a workout plan that adapts to your progress."
+      title="Log in to AdaptiveFit"
+      subtitle="Open your weekly training plan, session timer, and workout log"
       footer={
         <>
-          Don&apos;t have an account?{' '}
+          No account yet?{' '}
           <Link to="/register" className="af-link">
-            Create one free
+            Create one
           </Link>
         </>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <TextField
           id="email"
           name="email"
@@ -103,14 +102,13 @@ const Login = () => {
           toggleLabel="Password"
         />
 
-        {/* Validation / error message area */}
         <FormError message={formError} />
 
-        <button type="submit" disabled={isLoading} className="af-btn-primary">
+        <button type="submit" disabled={isLoading} className="af-btn-primary w-full">
           {isLoading ? (
             <>
               <SpinnerIcon />
-              Signing in…
+              Logging in…
             </>
           ) : (
             'Log in'

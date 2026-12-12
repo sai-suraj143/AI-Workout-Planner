@@ -59,8 +59,8 @@ export const TextField = ({
       </label>
       <div className="relative">
         <span
-          className={`pointer-events-none absolute inset-y-0 left-3.5 flex items-center ${
-            error ? 'text-red-500' : 'text-slate-400'
+          className={`pointer-events-none absolute inset-y-0 left-3 flex w-4 items-center justify-center ${
+            error ? 'text-negative' : 'text-ink-muted'
           }`}
         >
           {icon}
@@ -76,7 +76,7 @@ export const TextField = ({
           required={required}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
-          className={`${fieldClassName(Boolean(error))} pl-11`}
+          className={`${fieldClassName(Boolean(error))} pl-10`}
         />
       </div>
       {hint && !error ? (
@@ -123,8 +123,8 @@ export const PasswordField = ({
       </label>
       <div className="relative">
         <span
-          className={`pointer-events-none absolute inset-y-0 left-3.5 flex items-center ${
-            error ? 'text-red-500' : 'text-slate-400'
+          className={`pointer-events-none absolute inset-y-0 left-3 flex w-4 items-center justify-center ${
+            error ? 'text-negative' : 'text-ink-muted'
           }`}
         >
           {icon}
@@ -140,7 +140,7 @@ export const PasswordField = ({
           required={required}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
-          className={`${fieldClassName(Boolean(error))} af-input-has-toggle pl-11`}
+          className={`${fieldClassName(Boolean(error))} af-input-has-toggle pl-10`}
         />
         <button
           type="button"

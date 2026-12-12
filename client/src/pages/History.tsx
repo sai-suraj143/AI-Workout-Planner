@@ -1,14 +1,13 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useWorkoutHistory, useWorkout } from '../services/workoutLogService';
 import { formatDate } from '../components/planner/format';
+import { CheckIcon, SpinnerIcon, XIcon } from '../components/icons';
 
-/**
- * Minutes between the start of a workout and its completion (or now if it is
- * still running). Dates arrive from the API as ISO strings, not Date objects,
- * so they are parsed defensively here.
- */
-const elapsedMinutes = (startedAt: Date | string | undefined, completedAt?: Date | string | null): number => {
+const elapsedMinutes = (
+  startedAt: Date | string | undefined,
+  completedAt?: Date | string | null,
+): number => {
   if (!startedAt) return 0;
   const start = new Date(startedAt).getTime();
   const end = completedAt ? new Date(completedAt).getTime() : Date.now();
@@ -20,18 +19,34 @@ const workoutDuration = (
   actualDuration: number | undefined,
   startedAt: Date | string | undefined,
   completedAt?: Date | string | null,
-): number => actualDuration && actualDuration > 0
-  ? actualDuration
-  : elapsedMinutes(startedAt, completedAt);
+): number =>
+  actualDuration && actualDuration > 0
+    ? actualDuration
+    : elapsedMinutes(startedAt, completedAt);
+
+const StatusBadge = ({ status }: { status: string }) => {
+  if (status === 'completed') {
+    return (
+      <span className="af-status-positive">
+        <CheckIcon className="h-3.5 w-3.5" />
+        Completed
+      </span>
+    );
+  }
+  if (status === 'abandoned') {
+    return <span className="af-status-caution">Abandoned</span>;
+  }
+  return <span className="af-status-accent">In progress</span>;
+};
 
 const History: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { data: workoutLogs = [], isLoading, error } = useWorkoutHistory();
-  const requestedWorkoutId = (location.state as { openWorkoutId?: string } | null)?.openWorkoutId ?? null;
+  const requestedWorkoutId =
+    (location.state as { openWorkoutId?: string } | null)?.openWorkoutId ?? null;
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(requestedWorkoutId);
 
-  // Fetch workout detail when selectedWorkoutId changes
   const { data: detailData } = useWorkout(selectedWorkoutId ?? '');
 
   const handleSelectWorkout = (workoutId: string) => {
@@ -45,23 +60,24 @@ const History: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-          <p className="mt-2 text-gray-600">Loading workout history...</p>
-        </div>
+      <div className="flex min-h-[50vh] items-center justify-center text-ink-secondary">
+        <SpinnerIcon className="mr-2 h-4 w-4 text-ink-muted" />
+        <span className="text-sm">Loading workout history</span>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-red-600">Error loading history: {error instanceof Error ? error.message : 'Unknown error'}</p>
+      <div className="mx-auto max-w-xl py-12">
+        <div className="af-card p-6 text-center">
+          <p className="text-sm text-negative">
+            Error loading history: {error instanceof Error ? error.message : 'Unknown error'}
+          </p>
           <button
+            type="button"
             onClick={() => window.location.reload()}
-            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+            className="af-btn-secondary mt-4"
           >
             Retry
           </button>
@@ -72,180 +88,211 @@ const History: React.FC = () => {
 
   if (workoutLogs.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <main>
-          <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-            <div className="px-4 py-6 sm:px-0">
-              <h2 className="text-2xl font-bold text-gray-800 mb-6">Workout History</h2>
-              <p className="text-lg text-gray-600 mb-8">
-                You haven't logged any workouts yet. Start your first workout from the Planner!
-              </p>
-              <div className="mt-6">
-                <a href="/planner" className="af-btn-primary">
-                  Go to Planner
-                </a>
-              </div>
-            </div>
+      <div className="af-enter space-y-6">
+        <header className="border-b border-hairline pb-6">
+          <p className="text-sm font-medium text-accent-ink">Logbook</p>
+          <h1 className="mt-1 text-3xl font-medium tracking-tight text-ink">Workout history</h1>
+          <p className="mt-2 text-sm text-ink-secondary">
+            Completed and abandoned sessions appear here with exercise-by-exercise logs.
+          </p>
+        </header>
+
+        <div className="af-panel text-center">
+          <p className="text-sm font-medium text-ink">No sessions logged yet</p>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Start your first workout from the planner to record sets, duration, and notes.
+          </p>
+          <div className="mt-5">
+            <Link to="/planner" className="af-btn-primary">
+              Open planner
+            </Link>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      
-      <main>
-        <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-          <div className="px-4 py-6 sm:px-0">
-            {/* Workout History Header */}
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold text-gray-800 mb-6">Workout History</h2>
-              <p className="text-lg text-gray-600 mb-8">
-                Track your completed workouts and monitor your progress over time.
-              </p>
+    <div className="af-enter space-y-6">
+      <header className="border-b border-hairline pb-6">
+        <p className="text-sm font-medium text-accent-ink">Logbook</p>
+        <h1 className="mt-1 text-3xl font-medium tracking-tight text-ink">Workout history</h1>
+        <p className="mt-2 text-sm text-ink-secondary">
+          Review past sessions and compare planned targets with what you logged.
+        </p>
+      </header>
+
+      {/* Workout Detail Modal */}
+      {selectedWorkoutId && detailData && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+          onClick={handleCloseDetail}
+        >
+          <div
+            className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-hairline bg-surface p-6 shadow-[0_8px_24px_rgba(28,25,23,0.12)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-lg font-medium text-ink">
+                    {detailData.dayName.charAt(0).toUpperCase() + detailData.dayName.slice(1)} session
+                  </h2>
+                  <StatusBadge status={detailData.status} />
+                </div>
+                <p className="mt-1 text-sm text-ink-secondary">{detailData.focus}</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseDetail}
+                className="af-icon-button"
+                aria-label="Close session details"
+              >
+                <XIcon />
+              </button>
             </div>
 
-            {/* Workout Detail Panel */}
-            {selectedWorkoutId && detailData && (
-              <div className="mb-8">
-                <div className="fixed inset-0 bg-black bg-opacity-50 z-40 flex items-center justify-center" onClick={handleCloseDetail}>
-                  <div className="relative z-50 bg-white rounded-lg w-full max-w-2xl p-6" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex justify-between items-start mb-4">
-                      <h3 className="text-xl font-bold text-gray-800">Workout Details</h3>
-                      <button
-                        onClick={handleCloseDetail}
-                        className="text-gray-500 hover:text-gray-700"
-                      >
-                        ×
-                      </button>
-                    </div>
+            <dl className="mt-4 grid grid-cols-3 gap-4 border-b border-hairline pb-4">
+              <div>
+                <dt className="text-xs text-ink-muted">Date</dt>
+                <dd className="mt-1 font-mono text-sm text-ink af-num">
+                  {formatDate(detailData.workoutDate)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-ink-muted">Planned duration</dt>
+                <dd className="mt-1 font-mono text-sm text-ink af-num">
+                  {detailData.plannedDuration} min
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-ink-muted">Actual duration</dt>
+                <dd className="mt-1 font-mono text-sm text-ink af-num">
+                  {workoutDuration(
+                    detailData.actualDuration,
+                    detailData.startedAt,
+                    detailData.completedAt,
+                  )}{' '}
+                  min
+                </dd>
+              </div>
+            </dl>
 
-                    <div className="space-y-4">
-                      <div className="text-sm text-gray-500">
-                        <span className="font-medium">Date:</span> {formatDate(detailData.workoutDate)}
-                      </div>
-                      <div className="text-sm text-gray-500">
-                        <span className="font-medium">Day:</span> {detailData.dayName.charAt(0).toUpperCase() + detailData.dayName.slice(1)}
-                      </div>
-                      <div className="text-sm text-gray-500">
-                        <span className="font-medium">Focus:</span> {detailData.focus}
-                      </div>
-                      <div className="text-sm text-gray-500">
-                        <span className="font-medium">Status:</span>
-                        <span className={`px-2 py-1 rounded-full text-xs ${detailData.status === 'completed' ? 'bg-green-100 text-green-800' : detailData.status === 'abandoned' ? 'bg-yellow-100 text-yellow-800' : 'bg-blue-100 text-blue-800'}`}>
-                          {detailData.status === 'completed' ? 'Completed' : detailData.status === 'abandoned' ? 'Abandoned' : 'In Progress'}
-                        </span>
-                      </div>
-                      <div className="text-sm text-gray-500">
-                        <span className="font-medium">Planned Duration:</span> {detailData.plannedDuration} min
-                      </div>
-                      <div className="text-sm text-gray-500">
-                        <span className="font-medium">Actual Duration:</span> {workoutDuration(detailData.actualDuration, detailData.startedAt, detailData.completedAt)} min
-                      </div>
-
-                      {detailData.notes && (
-                        <div className="mt-3">
-                          <span className="block text-sm font-medium text-gray-700 mb-1">Notes:</span>
-                          <p className="text-sm text-gray-600 italic">{detailData.notes}</p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Exercise Comparison */}
-                    <div className="mt-4">
-                      <h4 className="text-lg font-bold text-gray-800 mb-3">Exercise Performance</h4>
-                      {detailData.exercises.length > 0 ? (
-                        <div className="overflow-x-auto">
-                          <table className="min-w-full divide-y divide-gray-200">
-                            <thead className="bg-gray-50">
-                              <tr>
-                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Exercise</th>
-                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Planned</th>
-                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actual</th>
-                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Notes</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-200">
-                              {detailData.exercises.map((exercise) => (
-                                <tr key={exercise._id} className="hover:bg-gray-50">
-                                  <td className="px-4 py-3 text-sm font-medium text-gray-800">{exercise.exerciseName}</td>
-                                  <td className="px-4 py-3 text-sm text-gray-600">
-                                    {exercise.plannedSets !== undefined && exercise.plannedReps !== undefined ? (
-                                      `${exercise.plannedSets}×${exercise.plannedReps}`
-                                    ) : exercise.plannedDuration !== undefined ? (
-                                      `${exercise.plannedDuration}s`
-                                    ) : (
-                                      '-'
-                                    )}
-                                  </td>
-                                  <td className="px-4 py-3 text-sm text-gray-600">
-                                    {exercise.actualSets !== undefined && exercise.actualReps !== undefined ? (
-                                      `${exercise.actualSets}×${exercise.actualReps}`
-                                    ) : exercise.actualDuration !== undefined ? (
-                                      `${exercise.actualDuration}s`
-                                    ) : exercise.completed ? (
-                                      'Completed'
-                                    ) : exercise.skipped ? (
-                                      'Skipped'
-                                    ) : (
-                                      '-'
-                                    )}
-                                  </td>
-                                  <td className="px-4 py-3 text-sm">
-                                    <span className={`px-2 py-1 rounded-full text-xs ${exercise.completed ? 'bg-green-100 text-green-800' : exercise.skipped ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-500'}`}>
-                                      {exercise.completed ? 'Completed' : exercise.skipped ? 'Skipped' : 'Pending'}
-                                    </span>
-                                  </td>
-                                  <td className="px-4 py-3 text-sm text-gray-600">{exercise.notes || '-'}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : (
-                        <p className="text-center text-gray-500 py-4">No exercises recorded for this workout.</p>
-                      )}
-                    </div>
-                  </div>
-                </div>
+            {detailData.notes && (
+              <div className="mt-4 rounded-xl border border-hairline bg-canvas p-3">
+                <p className="text-xs font-medium text-ink-muted">Session notes</p>
+                <p className="mt-1 text-sm text-ink-secondary">{detailData.notes}</p>
               </div>
             )}
 
-            {/* Workout History List */}
-            <div className="space-y-4">
-              {workoutLogs.map((workout) => (
-                <div
-                  key={workout._id}
-                  className={`p-4 border rounded-lg ${selectedWorkoutId === workout._id ? 'border-blue-500 bg-blue-50' : 'border-gray-200'} cursor-pointer hover:bg-gray-50`}
-                  onClick={() => handleSelectWorkout(workout._id)}
-                >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h3 className="font-medium text-gray-900">{workout.dayName.charAt(0).toUpperCase() + workout.dayName.slice(1)} Workout</h3>
-                      <p className="mt-1 text-sm text-gray-600">{workout.focus}</p>
-                    </div>
-                    <div className="text-right space-x-3">
-                      <div className="text-sm text-gray-500">
-                        {formatDate(workout.workoutDate)}
-                      </div>
-                      <div className={`px-2 py-1 rounded-full text-xs ${workout.status === 'completed' ? 'bg-green-100 text-green-800' : workout.status === 'abandoned' ? 'bg-yellow-100 text-yellow-800' : 'bg-blue-100 text-blue-800'}`}>
-                        {workout.status === 'completed' ? 'Completed' : workout.status === 'abandoned' ? 'Abandoned' : 'In Progress'}
-                      </div>
-                      <div className="text-sm text-gray-500">
-                        {workoutDuration(workout.actualDuration, workout.startedAt, workout.completedAt)} min
-                      </div>
-                    </div>
-                  </div>
+            <div className="mt-5">
+              <h3 className="mb-3 text-sm font-medium text-ink">Exercise performance</h3>
+              {detailData.exercises.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-hairline text-xs text-ink-muted">
+                        <th className="pb-2.5 pr-4 font-medium">Exercise</th>
+                        <th className="pb-2.5 pr-4 font-medium">Planned</th>
+                        <th className="pb-2.5 pr-4 font-medium">Actual</th>
+                        <th className="pb-2.5 pr-4 font-medium">Status</th>
+                        <th className="pb-2.5 font-medium">Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-hairline">
+                      {detailData.exercises.map((exercise) => (
+                        <tr key={exercise._id}>
+                          <td className="py-3 pr-4 font-medium text-ink">
+                            {exercise.exerciseName}
+                          </td>
+                          <td className="py-3 pr-4 font-mono text-xs text-ink-secondary af-num">
+                            {exercise.plannedSets !== undefined && exercise.plannedReps !== undefined
+                              ? `${exercise.plannedSets} × ${exercise.plannedReps}`
+                              : exercise.plannedDuration !== undefined
+                                ? `${exercise.plannedDuration}s`
+                                : '—'}
+                          </td>
+                          <td className="py-3 pr-4 font-mono text-xs text-ink-secondary af-num">
+                            {exercise.actualSets !== undefined && exercise.actualReps !== undefined
+                              ? `${exercise.actualSets} × ${exercise.actualReps}`
+                              : exercise.actualDuration !== undefined
+                                ? `${exercise.actualDuration}s`
+                                : exercise.completed
+                                  ? 'Done'
+                                  : exercise.skipped
+                                    ? 'Skipped'
+                                    : '—'}
+                          </td>
+                          <td className="py-3 pr-4">
+                            {exercise.completed ? (
+                              <span className="af-status-positive">Completed</span>
+                            ) : exercise.skipped ? (
+                              <span className="af-status-caution">Skipped</span>
+                            ) : (
+                              <span className="af-status-neutral">Pending</span>
+                            )}
+                          </td>
+                          <td className="py-3 text-xs text-ink-secondary">
+                            {exercise.notes || '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              ))}
+              ) : (
+                <p className="py-4 text-center text-sm text-ink-muted">
+                  No exercises recorded for this workout.
+                </p>
+              )}
             </div>
           </div>
         </div>
-      </main>
-      </div>
-    );
-  };
+      )}
+
+      {/* Workout History List */}
+      <ul className="space-y-3">
+        {workoutLogs.map((workout) => {
+          const isSelected = selectedWorkoutId === workout._id;
+          const duration = workoutDuration(
+            workout.actualDuration,
+            workout.startedAt,
+            workout.completedAt,
+          );
+          return (
+            <li key={workout._id}>
+              <button
+                type="button"
+                onClick={() => handleSelectWorkout(workout._id)}
+                className={`flex w-full items-center justify-between gap-4 rounded-2xl border p-5 text-left transition-colors duration-150 ${
+                  isSelected
+                    ? 'border-hairline-strong border-l-2 border-l-accent bg-surface'
+                    : 'border-hairline bg-surface hover:bg-raised/40'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-base font-medium text-ink">
+                      {workout.dayName.charAt(0).toUpperCase() + workout.dayName.slice(1)} workout
+                    </span>
+                    <StatusBadge status={workout.status} />
+                  </div>
+                  <p className="mt-1 truncate text-sm text-ink-secondary">{workout.focus}</p>
+                </div>
+
+                <div className="shrink-0 text-right">
+                  <p className="font-mono text-sm font-medium text-ink af-num">{duration} min</p>
+                  <p className="mt-1 font-mono text-xs text-ink-muted af-num">
+                    {formatDate(workout.workoutDate)}
+                  </p>
+                </div>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+};
 
 export default History;

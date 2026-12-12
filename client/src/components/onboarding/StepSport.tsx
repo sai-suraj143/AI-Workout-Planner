@@ -4,18 +4,16 @@ import type { StepProps } from '../../types/onboarding';
 import SelectionCard from './SelectionCard';
 
 const SPORT_OPTIONS: ReadonlyArray<{ value: SportOption; label: string; description?: string }> = [
-  { value: 'none', label: 'None', description: 'General training with no specific sport.' },
+  { value: 'none', label: 'None', description: 'General training with no specific sport' },
   { value: 'cricket', label: 'Cricket' },
   { value: 'football', label: 'Football' },
   { value: 'basketball', label: 'Basketball' },
   { value: 'tennis', label: 'Tennis' },
-  { value: 'other', label: 'Other', description: 'Tell us which sport below.' },
+  { value: 'other', label: 'Other', description: 'Specify a sport below' },
 ];
 
 const StepSport = ({ value, onChange }: StepProps) => {
   const handleSportChange = (sport: SportOption) => {
-    // sportName is only meaningful for "other" — clearing it here guarantees we
-    // never submit a sport together with a contradictory name.
     onChange({ sport, sportName: sport === 'other' ? value.sportName : '' });
   };
 
@@ -25,11 +23,11 @@ const StepSport = ({ value, onChange }: StepProps) => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 id="onboarding-sport-heading" className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-          Do you want your plan to support a specific sport?
+        <h2 id="onboarding-sport-heading" className="text-xl font-medium tracking-tight text-ink">
+          Are you training for a specific sport?
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">
-          We will add relevant conditioning and movement work alongside your main training.
+        <p className="mt-1.5 text-sm text-ink-secondary">
+          Adds relevant conditioning and movement work alongside your main sessions
         </p>
       </div>
 
@@ -52,9 +50,9 @@ const StepSport = ({ value, onChange }: StepProps) => {
       </div>
 
       {needsSportName ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+        <div className="rounded-xl border border-hairline bg-canvas p-4">
           <label htmlFor="onboarding-sport-name" className="af-label">
-            Which sport?
+            Sport name
           </label>
           <input
             id="onboarding-sport-name"
@@ -63,7 +61,7 @@ const StepSport = ({ value, onChange }: StepProps) => {
             onChange={(event: ChangeEvent<HTMLInputElement>) =>
               onChange({ sportName: event.target.value })
             }
-            placeholder="e.g. Badminton, Rowing, Martial arts"
+            placeholder="Badminton, Rowing, Martial arts"
             maxLength={60}
             aria-required={true}
             aria-invalid={sportNameMissing ? true : undefined}
@@ -74,11 +72,11 @@ const StepSport = ({ value, onChange }: StepProps) => {
           />
           {sportNameMissing ? (
             <p id="onboarding-sport-name-error" className="af-field-error" role="alert">
-              Enter the name of your sport.
+              Enter the name of your sport
             </p>
           ) : (
             <p id="onboarding-sport-name-hint" className="af-hint">
-              Required — this is what your plan will be built around.
+              Required — sessions will incorporate this sport
             </p>
           )}
         </div>

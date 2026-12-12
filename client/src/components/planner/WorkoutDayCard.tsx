@@ -24,7 +24,11 @@ export const WorkoutDayCard = ({ day, planId }: WorkoutDayCardProps) => {
   };
 
   const handleRegenerateDay = async () => {
-    if (!window.confirm(`Regenerate ${formatDay(day.dayName)}?\n\nThis will replace the planned exercises for this day. Completed workout history will not be changed.`)) {
+    if (
+      !window.confirm(
+        `Regenerate ${formatDay(day.dayName)}?\n\nThis will replace the planned exercises for this day. Completed workout history will not be changed.`,
+      )
+    ) {
       return;
     }
 
@@ -43,23 +47,21 @@ export const WorkoutDayCard = ({ day, planId }: WorkoutDayCardProps) => {
   return (
     <section
       aria-label={`${formatDay(day.dayName)} workout`}
-      className="af-panel"
+      className="af-panel border-l-2 border-l-accent"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-4">
         <div className="min-w-0">
-          <h3 className="text-base font-bold tracking-tight text-slate-900">
-            {formatDay(day.dayName)}
-          </h3>
-          <p className="mt-0.5 text-sm text-slate-500">{day.focus}</p>
+          <h3 className="text-base font-medium text-ink">{formatDay(day.dayName)}</h3>
+          <p className="mt-1 text-sm text-ink-secondary">{day.focus}</p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
-          <span className="af-badge">{formatMinutes(day.estimatedDuration)}</span>
-          <span className="af-badge">{pluralise(day.exercises.length, 'exercise')}</span>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <span className="af-meta af-num">{formatMinutes(day.estimatedDuration)}</span>
+          <span className="af-meta af-num">{pluralise(day.exercises.length, 'exercise')}</span>
         </div>
       </header>
 
       {regenerateMutation.error && (
-        <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="af-alert-error mt-4">
           {planErrorMessage(regenerateMutation.error, 'We could not regenerate this day.')}
         </div>
       )}
@@ -77,24 +79,20 @@ export const WorkoutDayCard = ({ day, planId }: WorkoutDayCardProps) => {
           ))}
         </ul>
       ) : (
-        <p className="mt-4 text-sm text-slate-500">No exercises listed for this day.</p>
+        <p className="mt-4 text-sm text-ink-muted">No exercises listed for this day.</p>
       )}
 
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
         <button
           type="button"
           onClick={handleRegenerateDay}
           disabled={regenerateMutation.isPending}
-          className="rounded-xl border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 focus-visible:ring-4 focus-visible:ring-brand-500/20 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          className="af-btn-secondary"
         >
-          {regenerateMutation.isPending ? 'Regenerating…' : 'Regenerate Day'}
+          {regenerateMutation.isPending ? 'Regenerating…' : 'Regenerate day'}
         </button>
-        <button
-          type="button"
-          onClick={handleViewWorkout}
-          className="flex-1 af-btn-primary"
-        >
-          View Workout
+        <button type="button" onClick={handleViewWorkout} className="af-btn-primary">
+          Open workout
         </button>
       </div>
     </section>

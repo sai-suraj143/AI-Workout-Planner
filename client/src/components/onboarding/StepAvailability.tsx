@@ -14,11 +14,11 @@ const DAY_OPTIONS: ReadonlyArray<{ value: AvailableDay; label: string }> = [
 ];
 
 const DURATION_DETAILS: Record<number, string> = {
-  15: 'A short, focused session.',
-  30: 'The most common session length.',
-  45: 'Room for a fuller workout.',
-  60: 'Warm-up, main work and cool-down.',
-  90: 'Long, unhurried training.',
+  15: 'Short focused session',
+  30: 'Standard weekday length',
+  45: 'Room for a full workout',
+  60: 'Warm-up, main work, cool-down',
+  90: 'Extended training block',
 };
 
 const StepAvailability = ({ value, onChange }: StepProps) => {
@@ -31,25 +31,22 @@ const StepAvailability = ({ value, onChange }: StepProps) => {
   };
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <div>
-        <h2
-          id="onboarding-days-heading"
-          className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl"
-        >
+        <h2 id="onboarding-days-heading" className="text-xl font-medium tracking-tight text-ink">
           When can you train?
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">
-          Pick the days you can realistically train and how long you want each session to last.
+        <p className="mt-1.5 text-sm text-ink-secondary">
+          Select the days you can train consistently and your target session length
         </p>
       </div>
 
       <section className="space-y-3">
-        <h3 id="onboarding-days-label" className="text-base font-semibold text-slate-900">
+        <h3 id="onboarding-days-label" className="text-base font-medium text-ink">
           Available days
         </h3>
-        <p className="text-sm text-slate-500">
-          Select at least one. Remaining days become rest days in your plan.
+        <p className="text-sm text-ink-secondary">
+          Select at least one. Remaining days become rest days.
         </p>
 
         <div
@@ -73,12 +70,10 @@ const StepAvailability = ({ value, onChange }: StepProps) => {
       </section>
 
       <section className="space-y-3">
-        <h3 id="onboarding-duration-heading" className="text-base font-semibold text-slate-900">
+        <h3 id="onboarding-duration-heading" className="text-base font-medium text-ink">
           Session duration
         </h3>
-        <p className="text-sm text-slate-500">
-          How long would you like a typical workout to take?
-        </p>
+        <p className="text-sm text-ink-secondary">Typical workout length</p>
 
         <div
           role="radiogroup"

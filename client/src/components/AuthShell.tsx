@@ -1,44 +1,39 @@
 import type { ReactNode } from 'react';
-import { BoltIcon } from './icons';
+import { Link } from 'react-router-dom';
+import { BrandMark } from './icons';
 
 interface AuthShellProps {
-  /** Card heading, e.g. "Welcome back". */
   title: string;
-  /** Short supporting line under the heading. */
   subtitle: string;
   children: ReactNode;
-  /** Optional block rendered under the card (e.g. "Register" link). */
   footer?: ReactNode;
 }
 
 /**
- * Shared frame for every unauthenticated (auth) screen so Login and Register
- * share one visual design system. All styling comes from the Tailwind v4
- * component classes defined in src/index.css.
+ * Shared frame for Login and Register.
  */
 const AuthShell = ({ title, subtitle, children, footer }: AuthShellProps) => (
   <main className="af-auth-bg">
-    <div className="w-full max-w-md">
-      {/* Application branding */}
-      <div className="mb-7 flex flex-col items-center text-center">
-        <span className="af-brand-mark">
-          <BoltIcon />
-        </span>
-        <p className="mt-4 text-xl font-bold tracking-tight text-slate-900">AdaptiveFit</p>
-        <p className="af-badge mt-2.5">AI Workout Planner</p>
+    <div className="af-enter w-full max-w-md">
+      <div className="mb-8 flex items-center justify-center">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2.5 rounded-lg px-2 py-1 focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
+        >
+          <BrandMark className="h-6 w-6" />
+          <span className="text-base font-semibold tracking-tight text-ink">AdaptiveFit</span>
+        </Link>
       </div>
 
-      {/* Auth card */}
       <section className="af-auth-card">
-        <header className="mb-6 text-center">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-500">{subtitle}</p>
+        <header className="mb-6">
+          <h1 className="text-2xl font-medium tracking-tight text-ink">{title}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{subtitle}</p>
         </header>
         {children}
       </section>
 
-      {/* Footer content */}
-      {footer ? <div className="mt-6 text-center text-sm text-slate-500">{footer}</div> : null}
+      {footer ? <div className="mt-6 text-center text-sm text-ink-secondary">{footer}</div> : null}
     </div>
   </main>
 );

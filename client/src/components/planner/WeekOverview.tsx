@@ -8,9 +8,9 @@ interface WeekOverviewProps {
 /** Scannable one-glance summary of the whole week. */
 export const WeekOverview = ({ days }: WeekOverviewProps) => (
   <section aria-label="Week overview" className="af-panel">
-    <h2 className="text-lg font-bold tracking-tight text-slate-900">Week overview</h2>
-    <p className="mt-1 text-sm text-slate-500">
-      Your training days, recovery days and session focus at a glance.
+    <h2 className="text-base font-medium text-ink">Week overview</h2>
+    <p className="mt-1 text-sm text-ink-secondary">
+      Training days, recovery days, and session focus at a glance
     </p>
 
     <ol className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
@@ -19,23 +19,21 @@ export const WeekOverview = ({ days }: WeekOverviewProps) => (
           key={`${day.dayIndex}-${day.dayName}`}
           className={
             day.restDay
-              ? 'rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3'
-              : 'rounded-xl border border-slate-200 bg-white p-3 shadow-sm'
+              ? 'rounded-xl border border-dashed border-hairline-strong bg-canvas p-3'
+              : 'rounded-xl border border-hairline border-l-2 border-l-accent bg-surface p-3'
           }
         >
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {formatDay(day.dayName)}
+          <p className="font-mono text-xs font-medium text-ink-muted">
+            {formatDay(day.dayName).slice(0, 3)}
           </p>
 
           {day.restDay ? (
-            <p className="mt-1.5 text-sm font-medium text-slate-500">Rest</p>
+            <p className="mt-2 text-sm text-ink-muted">Rest</p>
           ) : (
             <>
-              <p className="mt-1.5 line-clamp-2 text-sm font-medium text-slate-800">
-                {day.focus}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {formatMinutes(day.estimatedDuration)} · {pluralise(day.exercises.length, 'exercise')}
+              <p className="mt-2 line-clamp-2 text-sm font-medium text-ink">{day.focus}</p>
+              <p className="mt-2 font-mono text-xs text-ink-muted af-num">
+                {formatMinutes(day.estimatedDuration)} · {pluralise(day.exercises.length, 'ex')}
               </p>
             </>
           )}

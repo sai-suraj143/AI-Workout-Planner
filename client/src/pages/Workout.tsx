@@ -1,8 +1,16 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { usePlan } from '../services/planService';
-import { useActiveWorkout, useWorkout, useStartWorkout, useUpdateWorkout, useCompleteWorkout, useAbandonWorkout } from '../services/workoutLogService';
+import {
+  useActiveWorkout,
+  useWorkout,
+  useStartWorkout,
+  useUpdateWorkout,
+  useCompleteWorkout,
+  useAbandonWorkout,
+} from '../services/workoutLogService';
 import type { WorkoutExerciseLog } from '../types/workoutLog';
+import { ArrowLeftIcon, CheckIcon, SpinnerIcon } from '../components/icons';
 
 const Workout: React.FC = () => {
   const { planId, dayIndex } = useParams<{ planId: string; dayIndex: string }>();
@@ -27,23 +35,18 @@ const Workout: React.FC = () => {
   const [clockNow, setClockNow] = useState(() => Date.now());
 
   const currentWorkoutId = workoutId ?? activeWorkout?._id ?? '';
-  const { data: workout, isLoading: workoutLoading, error: workoutError } = useWorkout(currentWorkoutId);
+  const { data: workout, isLoading: workoutLoading, error: workoutError } =
+    useWorkout(currentWorkoutId);
   const { mutateAsync: startWorkout, isPending: isStarting } = useStartWorkout();
   const { mutateAsync: updateWorkout, isPending: isUpdating } = useUpdateWorkout();
   const { mutateAsync: completeWorkout, isPending: isCompleting } = useCompleteWorkout();
   const { mutateAsync: abandonWorkout, isPending: isAbandoning } = useAbandonWorkout();
 
-  // Local copies of the values being typed. These inputs used to bind directly
-  // to the server-backed query cache; whenever the cache refreshed with older
-  // data mid-typing (e.g. a slow GET resolving after a save), React re-rendered
-  // the field back to that older value and characters were dropped ("12" saved
-  // as "2", "good" saved as "gd"). The local value is authoritative while the
-  // user is typing; every save handler merges it into the payload so MongoDB
-  // always gets exactly what was typed.
   const [entrySetReps, setEntrySetReps] = useState<Record<string, number>>({});
   const [entryReps, setEntryReps] = useState<Record<number, number>>({});
   const [entrySeconds, setEntrySeconds] = useState<Record<number, number>>({});
   const [entryNotes, setEntryNotes] = useState<Record<number, string>>({});
+
   useEffect(() => {
     setEntrySetReps({});
     setEntryReps({});
@@ -51,8 +54,6 @@ const Workout: React.FC = () => {
     setEntryNotes({});
   }, [workout?._id]);
 
-  // Merge the locally typed values over a snapshot of the exercises before any
-  // save, so a stale query cache can never overwrite what the user typed.
   const withEntries = (list: WorkoutExerciseLog[]): WorkoutExerciseLog[] =>
     list.map((ex, idx) => ({
       ...ex,
@@ -61,7 +62,6 @@ const Workout: React.FC = () => {
       ...(entryNotes[idx] !== undefined ? { notes: entryNotes[idx] } : {}),
     }));
 
-  // The saved start time keeps the display correct when an active log is resumed.
   useEffect(() => {
     if (workout?.status !== 'in_progress') return;
     const interval = window.setInterval(() => setClockNow(Date.now()), 1000);
@@ -79,18 +79,16 @@ const Workout: React.FC = () => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Handle exercise selection
   const selectExercise = (index: number) => {
     setActiveExerciseIndex(index);
   };
 
-  // Handle exercise completion
   const completeExercise = async (exerciseIndex: number) => {
     if (!workout) return;
 
     const updatedExercises = withEntries([...workout.exercises]);
     const exercise = updatedExercises[exerciseIndex];
-    
+
     updatedExercises[exerciseIndex] = {
       ...exercise,
       completed: true,
@@ -100,7 +98,7 @@ const Workout: React.FC = () => {
     try {
       await updateWorkout({
         id: workout._id,
-        updates: { exercises: updatedExercises }
+        updates: { exercises: updatedExercises },
       });
       setProgressError(null);
     } catch {
@@ -108,26 +106,22 @@ const Workout: React.FC = () => {
     }
   };
 
-  // Handle set completion (for rep-based exercises)
   const completeSet = async (exerciseIndex: number, setNumber: number, actualReps: number) => {
     if (!workout) return;
 
     const updatedExercises = withEntries([...workout.exercises]);
     const exercise = updatedExercises[exerciseIndex];
-    
-    // For rep-based exercises, track the last set's reps
-    const updatedExercise = {
+
+    updatedExercises[exerciseIndex] = {
       ...exercise,
       actualSets: Math.max(exercise.actualSets || 0, setNumber),
-      actualReps: actualReps // Store the last set's reps
+      actualReps,
     };
-
-    updatedExercises[exerciseIndex] = updatedExercise;
 
     try {
       await updateWorkout({
         id: workout._id,
-        updates: { exercises: updatedExercises }
+        updates: { exercises: updatedExercises },
       });
       setProgressError(null);
     } catch {
@@ -135,24 +129,21 @@ const Workout: React.FC = () => {
     }
   };
 
-  // Handle duration-based exercise completion
   const completeDurationExercise = async (exerciseIndex: number, actualDuration: number) => {
     if (!workout) return;
 
     const updatedExercises = withEntries([...workout.exercises]);
     const exercise = updatedExercises[exerciseIndex];
-    
-    const updatedExercise = {
-      ...exercise,
-      actualDuration: actualDuration
-    };
 
-    updatedExercises[exerciseIndex] = updatedExercise;
+    updatedExercises[exerciseIndex] = {
+      ...exercise,
+      actualDuration,
+    };
 
     try {
       await updateWorkout({
         id: workout._id,
-        updates: { exercises: updatedExercises }
+        updates: { exercises: updatedExercises },
       });
       setProgressError(null);
     } catch {
@@ -160,23 +151,22 @@ const Workout: React.FC = () => {
     }
   };
 
-  // Handle skipping an exercise
   const skipExercise = async (exerciseIndex: number) => {
     if (!workout) return;
 
     const updatedExercises = withEntries([...workout.exercises]);
     const exercise = updatedExercises[exerciseIndex];
-    
+
     updatedExercises[exerciseIndex] = {
       ...exercise,
       completed: false,
-      skipped: true
+      skipped: true,
     };
 
     try {
       await updateWorkout({
         id: workout._id,
-        updates: { exercises: updatedExercises }
+        updates: { exercises: updatedExercises },
       });
       setProgressError(null);
     } catch {
@@ -184,7 +174,6 @@ const Workout: React.FC = () => {
     }
   };
 
-  // Handle workout completion
   const handleCompleteWorkout = async () => {
     if (!workout) return;
 
@@ -196,11 +185,14 @@ const Workout: React.FC = () => {
     }
   };
 
-  // Handle workout abandonment
   const handleAbandonWorkout = async () => {
     if (!workout) return;
 
-    if (window.confirm('Are you sure you want to abandon this workout? Your progress will be saved.')) {
+    if (
+      window.confirm(
+        'Are you sure you want to abandon this workout? Your progress will be saved.',
+      )
+    ) {
       try {
         await abandonWorkout(workout._id);
         navigate('/planner');
@@ -210,13 +202,11 @@ const Workout: React.FC = () => {
     }
   };
 
-  // Handle starting a new workout
   const handleStartWorkout = async () => {
     if (!planId || parsedDayIndex === null) return;
 
     try {
       const newWorkout = await startWorkout({ planId, dayIndex: parsedDayIndex });
-      // Store the created workout log id so the query can load it.
       setWorkoutId(newWorkout._id);
     } catch (err) {
       const { data: existingWorkout } = await refetchActiveWorkout();
@@ -224,12 +214,12 @@ const Workout: React.FC = () => {
         setWorkoutId(existingWorkout._id);
         return;
       }
-      setStartError(err instanceof Error ? err.message : 'Failed to start workout. Please try again.');
+      setStartError(
+        err instanceof Error ? err.message : 'Failed to start workout. Please try again.',
+      );
     }
   };
 
-  // Missing/invalid route params → send the user back to the planner.
-  // (Navigation happens in an effect — never during render.)
   const missingParams =
     !planId ||
     parsedDayIndex === null ||
@@ -245,31 +235,28 @@ const Workout: React.FC = () => {
     return null;
   }
 
-  // If we're loading the workout or profile, show loading state
   if (workoutLoading || (!workout && (planLoading || activeWorkoutLoading))) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-          <p className="mt-2 text-gray-600">Loading workout...</p>
-        </div>
+      <div className="flex min-h-[50vh] items-center justify-center text-ink-secondary">
+        <SpinnerIcon className="mr-2 h-4 w-4 text-ink-muted" />
+        <span className="text-sm">Loading workout</span>
       </div>
     );
   }
 
-  // If there's an error, show error message
   if (workoutError || (!workout && (planError || activeWorkoutError))) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-red-600">
+      <div className="mx-auto max-w-xl py-12">
+        <div className="af-card p-6 text-center">
+          <p className="text-sm text-negative">
             Error loading workout: {(workoutError ?? planError ?? activeWorkoutError)?.message}
           </p>
-          <button 
+          <button
+            type="button"
             onClick={() => navigate('/planner')}
-            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+            className="af-btn-secondary mt-4"
           >
-            Back to Planner
+            Back to planner
           </button>
         </div>
       </div>
@@ -278,356 +265,411 @@ const Workout: React.FC = () => {
 
   const plannedDay = plan?.days.find((day) => day.dayIndex === parsedDayIndex);
 
-  // A planned day can be inspected without creating a WorkoutLog.
+  /* ---------------------------------------------- pre-start workout preview */
   if (!workout) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <header className="bg-white shadow-md">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between h-16">
-              <div className="flex">
-                <div className="flex-shrink-0 flex items-center">
-                  <h1 className="text-xl font-semibold text-gray-800">AI Workout Planner</h1>
-                </div>
-                <div className="hidden md:block">
-                  <div className="ml-10 flex items-baseline space-x-4">
-                    <a href="/dashboard" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900">Dashboard</a>
-                    <a href="/planner" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900">Planner</a>
-                    <a href="/analytics" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900 analytics">Analytics</a>
-                  </div>
-                </div>
+      <div className="af-enter space-y-6">
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            to={`/planner/${planId}`}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary transition-colors duration-150 hover:text-ink"
+          >
+            <ArrowLeftIcon />
+            <span>Back to plan</span>
+          </Link>
+        </div>
+
+        <header className="af-panel border-l-2 border-l-accent">
+          <p className="text-sm font-medium text-accent-ink">Session preview</p>
+          {plannedDay ? (
+            <>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
+                <h1 className="text-2xl font-medium tracking-tight text-ink sm:text-3xl">
+                  {plannedDay.dayName.charAt(0).toUpperCase() + plannedDay.dayName.slice(1)} ·{' '}
+                  {plannedDay.focus}
+                </h1>
+                <span className="af-meta af-num">{plannedDay.estimatedDuration} min target</span>
               </div>
-              <div className="flex-shrink-0">
-                <div className="flex items-center">
-                  <span className="text-sm font-medium text-gray-500">Welcome, {'User'}</span>
-                  <div className="ml-3 h-8 w-8 bg-gray-200 rounded-full flex items-center justify-center">
-                    <span className="text-sm font-medium text-gray-600">{'U'}</span>
-                  </div>
-                </div>
-              </div>
+
+              <ul className="mt-6 space-y-3">
+                {plannedDay.exercises.map((exercise, index) => (
+                  <li
+                    key={`${exercise.name}-${index}`}
+                    className="rounded-xl border border-hairline bg-canvas p-4"
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-sm font-medium text-ink">{exercise.name}</p>
+                      <p className="font-mono text-xs font-medium text-accent-ink af-num">
+                        {exercise.sets !== undefined && exercise.reps !== undefined
+                          ? `${exercise.sets} × ${exercise.reps} reps`
+                          : exercise.durationSeconds !== undefined
+                            ? `${exercise.durationSeconds}s`
+                            : 'See instructions'}
+                      </p>
+                    </div>
+                    <p className="mt-2 text-sm text-ink-secondary">{exercise.instructions}</p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="mt-3 text-sm text-ink-secondary">
+              This workout day is not available in the selected plan.
+            </p>
+          )}
+
+          {startError && (
+            <div className="af-alert-error mt-4" role="alert">
+              {startError}
             </div>
-          </div>
-        </header>
-        <main>
-          <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-            <div className="px-4 py-6 sm:px-0">
-              <h2 className="text-2xl font-bold text-gray-800 mb-2">View Workout</h2>
-              {plannedDay ? (
-                <>
-                  <h3 className="text-lg font-semibold text-gray-800">
-                    {plannedDay.dayName.charAt(0).toUpperCase() + plannedDay.dayName.slice(1)}
-                    {' · '}{plannedDay.focus}
-                  </h3>
-                  <p className="mt-2 mb-6 text-sm text-gray-600">
-                    Planned duration: {plannedDay.estimatedDuration} min
-                  </p>
-                  <ul className="mb-8 space-y-3">
-                    {plannedDay.exercises.map((exercise, index) => (
-                      <li key={`${exercise.name}-${index}`} className="rounded border border-gray-200 bg-white p-4">
-                        <p className="font-medium text-gray-900">{exercise.name}</p>
-                        <p className="mt-1 text-sm text-gray-600">
-                          {exercise.sets !== undefined && exercise.reps !== undefined
-                            ? `${exercise.sets} sets × ${exercise.reps} reps`
-                            : exercise.durationSeconds !== undefined
-                              ? `${exercise.durationSeconds} seconds`
-                              : 'See exercise instructions'}
-                        </p>
-                        <p className="mt-1 text-sm text-gray-500">{exercise.instructions}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p className="mb-8 text-gray-600">This workout day is not available in the selected plan.</p>
-              )}
-              {startError && (
-                <p className="mb-4 text-sm text-red-600" role="alert">{startError}</p>
-              )}
-              {plannedDay && !plannedDay.restDay && (
-              <button 
+          )}
+
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+            <button
+              type="button"
+              onClick={() => navigate(`/planner/${planId}`)}
+              className="af-btn-secondary"
+            >
+              Back to plan
+            </button>
+            {plannedDay && !plannedDay.restDay && (
+              <button
+                type="button"
                 onClick={handleStartWorkout}
                 disabled={isStarting}
-                className="w-full af-btn-primary disabled:opacity-50"
+                className="af-btn-primary"
               >
-                {isStarting ? 'Starting...' : 'Start Workout'}
+                {isStarting ? (
+                  <>
+                    <SpinnerIcon />
+                    Starting…
+                  </>
+                ) : (
+                  'Start workout'
+                )}
               </button>
-              )}
-              <button
-                onClick={() => navigate(`/planner/${planId}`)}
-                className="mt-3 w-full af-btn-secondary"
-              >
-                Back to Plan
-              </button>
-            </div>
+            )}
           </div>
-        </main>
+        </header>
       </div>
     );
   }
 
-  // While the started workout is still being fetched, keep showing the loader.
-  if (!workout) {
-    return null;
-  }
+  /* --------------------------------------------------- active workout log */
+  const dayHeading = workout.dayName.charAt(0).toUpperCase() + workout.dayName.slice(1);
+  const completedCount = workout.exercises.filter((ex) => ex.completed).length;
 
-  // If we have a workout, show the workout interface
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex">
-              <div className="flex-shrink-0 flex items-center">
-                <h1 className="text-xl font-semibold text-gray-800">AI Workout Planner</h1>
-              </div>
-              <div className="hidden md:block">
-                <div className="ml-10 flex items-baseline space-x-4">
-                  <a href="/dashboard" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900">Dashboard</a>
-                  <a href="/planner" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900">Planner</a>
-                  <a href="/analytics" className="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-gray-900 analytics">Analytics</a>
-                </div>
-              </div>
+    <div className="af-enter space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          to={`/planner/${workout.planId}`}
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary transition-colors duration-150 hover:text-ink"
+        >
+          <ArrowLeftIcon />
+          <span>Back to plan</span>
+        </Link>
+      </div>
+
+      {/* Workout Header + Live Stopwatch */}
+      <header className="af-panel border-l-2 border-l-accent">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl font-medium tracking-tight text-ink sm:text-3xl">
+                {dayHeading} workout
+              </h1>
+              {workout.status === 'in_progress' ? (
+                <span role="status" className="af-status-accent">
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+                  In progress
+                </span>
+              ) : workout.status === 'completed' ? (
+                <span className="af-status-positive">Completed</span>
+              ) : (
+                <span className="af-status-caution">Abandoned</span>
+              )}
             </div>
-            <div className="flex-shrink-0">
-              <div className="flex items-center">
-                <span className="text-sm font-medium text-gray-500">Welcome, {'User'}</span>
-                <div className="ml-3 h-8 w-8 bg-gray-200 rounded-full flex items-center justify-center">
-                  <span className="text-sm font-medium text-gray-600">{'U'}</span>
-                </div>
-              </div>
-            </div>
+            <p className="mt-1 text-sm text-ink-secondary">{workout.focus}</p>
+            <p className="mt-2 font-mono text-xs text-ink-muted af-num">
+              Planned {workout.plannedDuration} min · {completedCount}/{workout.exercises.length}{' '}
+              exercises done
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-hairline bg-canvas px-5 py-3 text-left sm:text-right">
+            <p className="text-xs text-ink-muted">Elapsed time</p>
+            <p className="mt-1 font-mono text-3xl font-medium tracking-tight text-ink af-num">
+              {formatTime(elapsedSeconds)}
+            </p>
           </div>
         </div>
+
+        {progressError && (
+          <div role="alert" className="af-alert-error mt-4">
+            {progressError}
+          </div>
+        )}
       </header>
-      <main>
-        <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-          <div className="px-4 py-6 sm:px-0">
-            {/* Workout Header */}
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold text-gray-800">{workout.dayName.charAt(0).toUpperCase() + workout.dayName.slice(1)} Workout</h2>
-              <p className="mt-2 text-sm text-gray-600">{workout.focus}</p>
-              <div className="mt-4 flex items-center space-x-4 text-sm text-gray-500">
-                <span>Planned: {workout.plannedDuration} min</span>
-                <span>Actual: {formatTime(elapsedSeconds)}</span>
-                <span>Status: {workout.status === 'in_progress' ? 'In Progress' : workout.status === 'completed' ? 'Completed' : 'Abandoned'}</span>
-              </div>
-              {workout.status === 'in_progress' && (
-                <p role="status" className="mt-2 text-sm font-semibold text-blue-700">Workout in progress</p>
-              )}
-              {progressError && <p role="alert" className="mt-2 text-sm text-red-600">{progressError}</p>}
-            </div>
 
-            {/* Timer Display */}
-            <div className="mb-6 text-center">
-              <div className="text-4xl font-bold text-gray-800">{formatTime(elapsedSeconds)}</div>
-            </div>
+      {/* Exercises List */}
+      <section aria-label="Session exercises" className="space-y-3">
+        <h2 className="text-lg font-medium text-ink">Exercises</h2>
 
-            {/* Exercises List */}
-            {workout.exercises.length > 0 ? (
-              <div className="space-y-4">
-                <h3 className="text-lg font-bold text-gray-800 mb-4">Exercises</h3>
-                {workout.exercises.map((exercise, index) => {
-                  const isActive = activeExerciseIndex === index;
-                  const isCompleted = exercise.completed;
-                  const isSkipped = exercise.skipped;
-                  const repSets = exercise.plannedSets ?? 0;
-                  const repReps = exercise.plannedReps ?? 0;
-                  const durSeconds = exercise.plannedDuration ?? 0;
-                  
-                  return (
-                    <div 
-                      key={exercise._id}
-                      className={`p-4 border rounded-lg ${isActive ? 'border-blue-500 bg-blue-50' : 'border-gray-200'} ${isCompleted ? 'border-green-500 bg-green-50' : ''} ${isSkipped ? 'border-yellow-500 bg-yellow-50' : ''} cursor-pointer hover:bg-gray-50`}
-                      onClick={() => !isCompleted && !isSkipped && selectExercise(index)}
+        {workout.exercises.length > 0 ? (
+          <div className="space-y-3">
+            {workout.exercises.map((exercise, index) => {
+              const isActive = activeExerciseIndex === index;
+              const isCompleted = exercise.completed;
+              const isSkipped = exercise.skipped;
+              const repSets = exercise.plannedSets ?? 0;
+              const repReps = exercise.plannedReps ?? 0;
+              const durSeconds = exercise.plannedDuration ?? 0;
+
+              return (
+                <div
+                  key={exercise._id}
+                  onClick={() => !isCompleted && !isSkipped && selectExercise(index)}
+                  className={`rounded-2xl border p-5 transition-colors duration-150 ${
+                    isCompleted
+                      ? 'border-positive/25 bg-positive-tint/50'
+                      : isSkipped
+                        ? 'border-caution/25 bg-caution-tint/50'
+                        : isActive
+                          ? 'border-hairline-strong border-l-2 border-l-accent bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.05)]'
+                          : 'cursor-pointer border-hairline bg-surface hover:bg-raised/40'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-medium text-ink">{exercise.exerciseName}</h3>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-ink-secondary af-num">
+                        <span>
+                          Planned:{' '}
+                          {exercise.plannedSets !== undefined && exercise.plannedReps !== undefined
+                            ? `${exercise.plannedSets} × ${exercise.plannedReps} reps`
+                            : exercise.plannedDuration !== undefined
+                              ? `${exercise.plannedDuration}s`
+                              : '—'}
+                        </span>
+                        <span>
+                          Actual:{' '}
+                          {exercise.actualSets !== undefined && exercise.actualReps !== undefined
+                            ? `${exercise.actualSets} × ${exercise.actualReps} reps`
+                            : exercise.actualDuration !== undefined
+                              ? `${exercise.actualDuration}s`
+                              : '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      {isCompleted ? (
+                        <span className="af-status-positive">
+                          <CheckIcon className="h-3.5 w-3.5" />
+                          Completed
+                        </span>
+                      ) : isSkipped ? (
+                        <span className="af-status-caution">Skipped</span>
+                      ) : isActive ? (
+                        <span className="af-status-accent">Logging</span>
+                      ) : (
+                        <span className="af-meta">Tap to log</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Exercise Input Controls */}
+                  {isActive && !isCompleted && !isSkipped && (
+                    <div
+                      className="mt-4 rounded-xl border border-hairline bg-canvas p-4"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex justify-between items-start mb-2">
-                        <div className="font-medium text-gray-900">{exercise.exerciseName}</div>
-                        <div className="text-sm text-gray-600">
-                          {isCompleted ? 'Completed' : isSkipped ? 'Skipped' : isActive ? 'Active' : ''}
-                        </div>
-                      </div>
-                      
-                      {/* Planned vs Actual */}
-                      <div className="text-sm text-gray-500 mb-2">
-                        <div className="flex space-x-4">
-                          <div className="flex-1">
-                            <span className="font-medium">Planned:</span>
-                            {exercise.plannedSets !== undefined && exercise.plannedReps !== undefined ? (
-                              `${exercise.plannedSets} sets × ${exercise.plannedReps} reps`
-                            ) : exercise.plannedDuration !== undefined ? (
-                              `${exercise.plannedDuration}s`
-                            ) : (
-                              '-'
-                            )}
-                          </div>
-                          <div className="flex-1 text-right">
-                            <span className="font-medium">Actual:</span>
-                            {exercise.actualSets !== undefined && exercise.actualReps !== undefined ? (
-                              `${exercise.actualSets} sets × ${exercise.actualReps} reps`
-                            ) : exercise.actualDuration !== undefined ? (
-                              `${exercise.actualDuration}s`
-                            ) : (
-                              '-'
-                            )}
-                          </div>
-                        </div>
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h4 className="text-sm font-medium text-ink">Log performance</h4>
+                        <p className="text-xs text-ink-muted">Saves automatically as you enter</p>
                       </div>
 
-                      {/* Exercise Input Controls (only for active exercise) */}
-                      {isActive && !isCompleted && !isSkipped && (
-                        <div className="mt-4 p-3 bg-gray-50 rounded">
-                          <h4 className="font-medium text-gray-900 mb-2">Log Your Performance</h4>
-                          <p className="mb-3 text-xs text-gray-500">Performance and notes save as you enter them.</p>
-                          
-                          {/* Rep-based exercise */}
-                          {exercise.plannedSets !== undefined && exercise.plannedReps !== undefined && (
-                            <div className="space-y-3">
-                              <p className="text-sm font-medium text-gray-700">Sets:</p>
-                              <div className="grid grid-cols-2 gap-2">
-                                {Array.from({ length: repSets }, (_, i) => i + 1).map(setNum => (
-                                  <div key={setNum} className="flex flex-col items-center">
-                                    <label className="text-xs text-gray-600 mb-1">Set {setNum}</label>
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      max={repReps * 2} // Allow up to 2x planned reps
-                                      value={
-                                        entrySetReps[`${index}:${setNum}`] !== undefined
-                                          ? entrySetReps[`${index}:${setNum}`]
-                                          : exercise.actualSets && exercise.actualSets >= setNum
-                                            ? (exercise.actualReps || 0)
-                                            : 0
-                                      }
-                                      onChange={(e) => {
-                                        const value = parseInt(e.target.value) || 0;
-                                        setEntrySetReps((prev) => ({ ...prev, [`${index}:${setNum}`]: value }));
-                                        setEntryReps((prev) => ({ ...prev, [index]: value }));
-                                        completeSet(index, setNum, value);
-                                      }}
-                                      className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
-                                      placeholder="Reps"
-                                    />
-                                  </div>
-                                ))}
+                      {exercise.plannedSets !== undefined && exercise.plannedReps !== undefined && (
+                        <div className="mt-4 space-y-2">
+                          <p className="text-xs font-medium text-ink-secondary">Sets</p>
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            {Array.from({ length: repSets }, (_, i) => i + 1).map((setNum) => (
+                              <div key={setNum}>
+                                <label
+                                  htmlFor={`set-${index}-${setNum}`}
+                                  className="mb-1 block font-mono text-xs text-ink-muted"
+                                >
+                                  Set {setNum}
+                                </label>
+                                <input
+                                  id={`set-${index}-${setNum}`}
+                                  type="number"
+                                  min={0}
+                                  max={repReps * 2}
+                                  value={
+                                    entrySetReps[`${index}:${setNum}`] !== undefined
+                                      ? entrySetReps[`${index}:${setNum}`]
+                                      : exercise.actualSets && exercise.actualSets >= setNum
+                                        ? exercise.actualReps || 0
+                                        : 0
+                                  }
+                                  onChange={(e) => {
+                                    const value = parseInt(e.target.value) || 0;
+                                    setEntrySetReps((prev) => ({
+                                      ...prev,
+                                      [`${index}:${setNum}`]: value,
+                                    }));
+                                    setEntryReps((prev) => ({ ...prev, [index]: value }));
+                                    completeSet(index, setNum, value);
+                                  }}
+                                  className="af-input text-center font-mono af-num"
+                                  placeholder="Reps"
+                                />
                               </div>
-                            </div>
-                          )}
-                          
-                          {/* Duration-based exercise */}
-                          {exercise.plannedDuration !== undefined && (
-                            <div className="space-y-3">
-                              <p className="text-sm font-medium text-gray-700">Duration (seconds):</p>
-                              <input
-                                type="number"
-                                min={0}
-                                max={durSeconds * 2} // Allow up to 2x planned duration
-                                value={entrySeconds[index] !== undefined ? entrySeconds[index] : (exercise.actualDuration || 0)}
-                                onChange={(e) => {
-                                  const value = parseInt(e.target.value) || 0;
-                                  setEntrySeconds((prev) => ({ ...prev, [index]: value }));
-                                  completeDurationExercise(index, value);
-                                }}
-                                className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                placeholder="Seconds"
-                              />
-                            </div>
-                          )}
-                          
-                          {/* Notes */}
-                          <div className="mt-3">
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Notes (optional)</label>
-                            <textarea
-                              value={entryNotes[index] !== undefined ? entryNotes[index] : (exercise.notes || '')}
-                              onChange={(e) => {
-                                if (!workout) return;
-                                const value = e.target.value;
-                                setEntryNotes((prev) => ({ ...prev, [index]: value }));
-                                const updatedExercises = withEntries([...workout.exercises]);
-                                updatedExercises[index] = {
-                                  ...updatedExercises[index],
-                                  notes: value
-                                };
-                                updateWorkout({
-                                  id: workout._id,
-                                  updates: { exercises: updatedExercises }
-                                }).then(() => setProgressError(null)).catch(() => {
-                                  setProgressError('Could not save your notes. Please try again.');
-                                });
-                              }}
-                              className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                              rows={2}
-                              placeholder="Add any notes about this exercise..."
-                            />
-                          </div>
-                          
-                          {/* Action Buttons */}
-                          <div className="mt-4 flex flex-col sm:flex-row sm:space-x-2">
-                            <button
-                              onClick={() => completeExercise(index)}
-                              disabled={isUpdating}
-                              className="w-full sm:w-auto px-4 py-2 bg-green-600 text-white rounded-md disabled:opacity-50 hover:bg-green-700"
-                            >
-                              {isUpdating ? 'Saving...' : 'Mark Exercise Done'}
-                            </button>
-                            <button
-                              onClick={() => skipExercise(index)}
-                              disabled={isUpdating}
-                              className="w-full sm:w-auto mt-2 sm:mt-0 px-4 py-2 bg-yellow-600 text-white rounded-md disabled:opacity-50 hover:bg-yellow-700"
-                            >
-                              Skip Exercise
-                            </button>
+                            ))}
                           </div>
                         </div>
                       )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-center text-gray-500 py-8">No exercises found for this workout.</p>
-            )}
 
-            {/* Workout Actions */}
-            <div className="mt-8 pt-6 border-t border-gray-200">
-              {workout.status === 'in_progress' && (
-                <div className="flex flex-col sm:flex-row sm:space-x-3">
-                  <button
-                    onClick={handleCompleteWorkout}
-                    disabled={isCompleting || isAbandoning}
-                    className="w-full sm:w-auto px-4 py-2 bg-green-600 text-white rounded-md disabled:opacity-50 hover:bg-green-700"
-                  >
-                    {isCompleting ? 'Completing...' : 'Complete Workout'}
-                  </button>
-                  <button
-                    onClick={handleAbandonWorkout}
-                    disabled={isAbandoning || isCompleting}
-                    className="w-full sm:w-auto px-4 py-2 bg-gray-600 text-white rounded-md disabled:opacity-50 hover:bg-gray-700"
-                  >
-                    {isAbandoning ? 'Abandoning...' : 'Abandon Workout'}
-                  </button>
+                      {exercise.plannedDuration !== undefined && (
+                        <div className="mt-4 space-y-2">
+                          <label
+                            htmlFor={`dur-${index}`}
+                            className="block text-xs font-medium text-ink-secondary"
+                          >
+                            Duration (seconds)
+                          </label>
+                          <input
+                            id={`dur-${index}`}
+                            type="number"
+                            min={0}
+                            max={durSeconds * 2}
+                            value={
+                              entrySeconds[index] !== undefined
+                                ? entrySeconds[index]
+                                : exercise.actualDuration || 0
+                            }
+                            onChange={(e) => {
+                              const value = parseInt(e.target.value) || 0;
+                              setEntrySeconds((prev) => ({ ...prev, [index]: value }));
+                              completeDurationExercise(index, value);
+                            }}
+                            className="af-input max-w-xs font-mono af-num"
+                            placeholder="Seconds"
+                          />
+                        </div>
+                      )}
+
+                      <div className="mt-4">
+                        <label
+                          htmlFor={`notes-${index}`}
+                          className="mb-1.5 block text-xs font-medium text-ink-secondary"
+                        >
+                          Notes (optional)
+                        </label>
+                        <textarea
+                          id={`notes-${index}`}
+                          value={
+                            entryNotes[index] !== undefined
+                              ? entryNotes[index]
+                              : exercise.notes || ''
+                          }
+                          onChange={(e) => {
+                            if (!workout) return;
+                            const value = e.target.value;
+                            setEntryNotes((prev) => ({ ...prev, [index]: value }));
+                            const updatedExercises = withEntries([...workout.exercises]);
+                            updatedExercises[index] = {
+                              ...updatedExercises[index],
+                              notes: value,
+                            };
+                            updateWorkout({
+                              id: workout._id,
+                              updates: { exercises: updatedExercises },
+                            })
+                              .then(() => setProgressError(null))
+                              .catch(() => {
+                                setProgressError('Could not save your notes. Please try again.');
+                              });
+                          }}
+                          className="af-input"
+                          rows={2}
+                          placeholder="Notes about this exercise"
+                        />
+                      </div>
+
+                      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <button
+                          type="button"
+                          onClick={() => completeExercise(index)}
+                          disabled={isUpdating}
+                          className="af-btn-primary"
+                        >
+                          {isUpdating ? 'Saving…' : 'Mark exercise done'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => skipExercise(index)}
+                          disabled={isUpdating}
+                          className="af-btn-secondary"
+                        >
+                          Skip exercise
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-              
-              {workout.status !== 'in_progress' && (
-                <div className="flex flex-col sm:flex-row sm:space-x-3">
-                  <button
-                    onClick={() => navigate('/history')}
-                    className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-                  >
-                    View History
-                  </button>
-                  <button
-                    onClick={() => navigate(`/planner/${workout.planId}`)}
-                    className="w-full sm:w-auto mt-2 sm:mt-0 px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700"
-                  >
-                    Back to Planner
-                  </button>
-                </div>
-              )}
-            </div>
+              );
+            })}
           </div>
-        </div>
-      </main>
+        ) : (
+          <div className="af-panel text-center text-sm text-ink-secondary">
+            No exercises found for this workout.
+          </div>
+        )}
+      </section>
+
+      {/* Workout Actions */}
+      <footer className="flex flex-col gap-3 border-t border-hairline pt-6 sm:flex-row sm:items-center sm:justify-end">
+        {workout.status === 'in_progress' ? (
+          <>
+            <button
+              type="button"
+              onClick={handleAbandonWorkout}
+              disabled={isAbandoning || isCompleting}
+              className="af-btn-secondary"
+            >
+              {isAbandoning ? 'Abandoning…' : 'Abandon workout'}
+            </button>
+            <button
+              type="button"
+              onClick={handleCompleteWorkout}
+              disabled={isCompleting || isAbandoning}
+              className="af-btn-primary"
+            >
+              {isCompleting ? 'Completing…' : 'Complete workout'}
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => navigate(`/planner/${workout.planId}`)}
+              className="af-btn-secondary"
+            >
+              Back to planner
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/history')}
+              className="af-btn-primary"
+            >
+              View history
+            </button>
+          </>
+        )}
+      </footer>
     </div>
   );
 };

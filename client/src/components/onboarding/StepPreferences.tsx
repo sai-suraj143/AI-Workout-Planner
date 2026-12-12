@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { StepProps } from '../../types/onboarding';
 import SelectionCard from './SelectionCard';
+import { XIcon } from '../icons';
 
 const ACTIVITY_OPTIONS = [
   'Strength training',
@@ -55,24 +56,24 @@ const StepPreferences = ({ value, onChange }: StepProps) => {
   };
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <div>
         <h2
           id="onboarding-activities-heading"
-          className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl"
+          className="text-xl font-medium tracking-tight text-ink"
         >
-          What types of activities do you enjoy?
+          Training preferences
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">
-          We will lean your plan towards the things you actually like doing.
+        <p className="mt-1.5 text-sm text-ink-secondary">
+          Highlight activities you enjoy and movements to leave out
         </p>
       </div>
 
       <section className="space-y-3">
-        <h3 id="onboarding-activities-label" className="text-base font-semibold text-slate-900">
+        <h3 id="onboarding-activities-label" className="text-base font-medium text-ink">
           Preferred activities
         </h3>
-        <p className="text-sm text-slate-500">Optional — select any that apply.</p>
+        <p className="text-sm text-ink-secondary">Optional — select any that apply</p>
 
         <div
           role="group"
@@ -97,11 +98,11 @@ const StepPreferences = ({ value, onChange }: StepProps) => {
       </section>
 
       <section className="space-y-3">
-        <h3 id="onboarding-exclusions-heading" className="text-base font-semibold text-slate-900">
-          Exercises you would rather avoid
+        <h3 id="onboarding-exclusions-heading" className="text-base font-medium text-ink">
+          Exercises to exclude
         </h3>
-        <p className="text-sm text-slate-500">
-          Optional — anything you pick here will be left out of your plan entirely.
+        <p className="text-sm text-ink-secondary">
+          Optional — excluded movements will not appear in your plans
         </p>
 
         <div
@@ -127,10 +128,10 @@ const StepPreferences = ({ value, onChange }: StepProps) => {
 
         <form
           onSubmit={handleAddExercise}
-          className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-4"
+          className="rounded-xl border border-dashed border-hairline-strong bg-canvas p-4"
         >
           <label htmlFor="custom-exclusion" className="af-label">
-            Add your own
+            Add exercise to exclude
           </label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -140,14 +141,14 @@ const StepPreferences = ({ value, onChange }: StepProps) => {
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
                 setExerciseToAdd(event.target.value)
               }
-              placeholder="e.g. Barbell bench press"
+              placeholder="Barbell bench press"
               maxLength={80}
               className="af-input sm:flex-1"
             />
             <button
               type="submit"
               disabled={exerciseToAdd.trim() === ''}
-              className="af-btn-secondary shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
+              className="af-btn-secondary shrink-0"
             >
               Add
             </button>
@@ -160,19 +161,17 @@ const StepPreferences = ({ value, onChange }: StepProps) => {
                   <button
                     type="button"
                     onClick={() => handleRemoveExercise(exercise)}
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-white py-1 pl-3 pr-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 focus-visible:ring-4 focus-visible:ring-brand-500/30 focus-visible:outline-none"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:bg-raised hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none"
                   >
                     <span className="truncate">{exercise}</span>
-                    <span aria-hidden="true" className="text-sm leading-none text-slate-400">
-                      ×
-                    </span>
+                    <XIcon className="h-3.5 w-3.5 text-ink-muted" />
                     <span className="sr-only">Stop excluding {exercise}</span>
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="af-hint">Nothing excluded yet.</p>
+            <p className="af-hint">Nothing excluded yet</p>
           )}
         </form>
       </section>

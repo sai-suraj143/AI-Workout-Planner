@@ -1,18 +1,30 @@
 import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../services/authService';
-import { Link } from 'react-router-dom';
-import { BoltIcon, LogOutIcon, SpinnerIcon } from './icons';
+import {
+  AnalyticsIcon,
+  BrandMark,
+  CalendarIcon,
+  DashboardIcon,
+  HistoryIcon,
+  LogOutIcon,
+  MenuIcon,
+  SlidersIcon,
+  SpinnerIcon,
+  XIcon,
+} from './icons';
 
 const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard' },
-  { to: '/planner', label: 'Planner' },
-  { to: '/workout', label: 'Workout' },
-  { to: '/analytics', label: 'Analytics' },
-  { to: '/history', label: 'History' },
+  { to: '/dashboard', label: 'Dashboard', icon: DashboardIcon, matchPrefixes: ['/dashboard'] },
+  { to: '/planner', label: 'Planner', icon: CalendarIcon, matchPrefixes: ['/planner', '/workout'] },
+  { to: '/analytics', label: 'Analytics', icon: AnalyticsIcon, matchPrefixes: ['/analytics'] },
+  { to: '/history', label: 'History', icon: HistoryIcon, matchPrefixes: ['/history'] },
+  { to: '/onboarding', label: 'Training profile', icon: SlidersIcon, matchPrefixes: ['/onboarding'] },
 ];
 
 const AuthLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isLoading, logout } = useAuth();
+  const { pathname } = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -23,130 +35,134 @@ const AuthLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     }
   };
 
-  const handleToggleSidebar = () => {
-    setIsSidebarOpen(!isSidebarOpen);
-  };
-
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm font-medium text-slate-500">
-        <SpinnerIcon className="mr-2.5 h-5 w-5 text-brand-600" />
-        Loading…
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-ink-secondary">
+        <SpinnerIcon className="mr-2 h-4 w-4 text-ink-muted" />
+        <span>Loading</span>
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm font-medium text-slate-500">
-        Please log in.
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-ink-secondary">
+        Please log in
       </div>
     );
   }
 
-  return (
-    <div className="af-app-shell">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2.5">
-            <span className="af-brand-mark h-9 w-9 rounded-xl shadow-md">
-              <BoltIcon className="h-5 w-5" />
-            </span>
-            <span className="text-lg font-bold tracking-tight text-slate-900">
-              AdaptiveFit
-            </span>
-          </div>
-          <nav className="hidden md:block">
-            <div className="flex items-center gap-1">
-              {NAV_ITEMS.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setIsSidebarOpen(false)}
-                  className="af-nav-link"
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </div>
-          </nav>
-          <div className="flex items-center space-x-4">
-            <button
-              onClick={handleToggleSidebar}
-              className="md:hidden p-2 rounded hover:bg-gray-200"
-              aria-label="Open menu"
-            >
-              <svg className="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
-            <div className="flex items-center gap-3">
-              <span className="hidden text-sm font-medium text-slate-500 sm:inline">
-                Welcome, {user.name ?? 'User'}!
-              </span>
-              <span className="af-avatar" aria-hidden="true">
-                {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
-              </span>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="af-icon-button"
-                aria-label="Log out"
-                title="Log out"
-              >
-                <LogOutIcon />
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-      <div className="flex flex-1">
-        {/* Mobile drawer backdrop */}
-        {isSidebarOpen && (
-          <div
-            className="fixed inset-0 z-30 bg-slate-900/50 md:hidden"
-            onClick={() => setIsSidebarOpen(false)}
-          />
-        )}
+  const initials = user.name ? user.name.trim().charAt(0).toUpperCase() : 'U';
 
-        {/* Mobile drawer / static desktop sidebar */}
-        <aside
-          className={`${
-            isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-          } fixed inset-y-0 left-0 z-40 w-64 border-r border-slate-200 bg-white pt-16
-            transition-transform duration-300 md:static md:z-auto md:h-auto md:translate-x-0 md:pt-0`}
+  return (
+    <div className="af-app-shell flex-col md:flex-row">
+      {/* Mobile top bar */}
+      <header className="flex h-14 items-center justify-between border-b border-hairline bg-surface px-4 md:hidden">
+        <Link to="/dashboard" className="flex items-center gap-2.5">
+          <BrandMark className="h-6 w-6" />
+          <span className="text-base font-semibold tracking-tight text-ink">AdaptiveFit</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setIsSidebarOpen((prev) => !prev)}
+          className="af-icon-button"
+          aria-label={isSidebarOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={isSidebarOpen}
         >
-          <div className="px-6 pt-6">
-            <div className="mb-6 flex items-center gap-3">
-              <span className="af-avatar">
-                {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+          {isSidebarOpen ? <XIcon /> : <MenuIcon />}
+        </button>
+      </header>
+
+      {/* Mobile drawer backdrop */}
+      {isSidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-ink/35 md:hidden"
+          onClick={() => setIsSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Single sidebar: slide-over drawer on mobile, static rail on desktop */}
+      <aside
+        className={`${
+          isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        } fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-hairline bg-sidebar
+          transition-transform duration-200 ease-out md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0`}
+      >
+        <div className="flex h-16 items-center justify-between px-4">
+          <Link
+            to="/dashboard"
+            onClick={() => setIsSidebarOpen(false)}
+            className="flex items-center gap-2.5 rounded-lg px-2 py-1 focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
+          >
+            <BrandMark className="h-6 w-6 shrink-0" />
+            <span className="text-base font-semibold tracking-tight text-ink">AdaptiveFit</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(false)}
+            className="af-icon-button md:hidden"
+            aria-label="Close menu"
+          >
+            <XIcon />
+          </button>
+        </div>
+
+        <nav aria-label="Primary" className="flex-1 overflow-y-auto px-4 pt-4">
+          <p className="mb-2 px-3 text-xs font-medium text-ink-muted">Training</p>
+          <ul className="space-y-1">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = item.matchPrefixes.some((prefix) => pathname.startsWith(prefix));
+
+              return (
+                <li key={item.to}>
+                  <Link
+                    to={item.to}
+                    onClick={() => setIsSidebarOpen(false)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`af-nav-item ${isActive ? 'af-nav-item-active' : ''}`}
+                  >
+                    <span className="flex w-4 shrink-0 items-center justify-center">
+                      <Icon className={isActive ? 'h-4 w-4 text-accent' : 'h-4 w-4 text-ink-muted'} />
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <div className="border-t border-hairline p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="af-avatar" aria-hidden="true">
+                {initials}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-900">
-                  {user.name ?? 'User'}
-                </p>
-                <p className="truncate text-xs text-slate-500">{user.email}</p>
+                <p className="truncate text-sm font-medium text-ink">{user.name ?? 'User'}</p>
+                <p className="truncate text-xs text-ink-muted">{user.email}</p>
               </div>
             </div>
-            <nav className="space-y-1 pb-6">
-              {NAV_ITEMS.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setIsSidebarOpen(false)}
-                  className="af-nav-link block"
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="af-icon-button shrink-0"
+              aria-label="Log out"
+              title="Log out"
+            >
+              <LogOutIcon />
+            </button>
           </div>
-        </aside>
+        </div>
+      </aside>
 
-        <main className="min-w-0 flex-1">
-          <div className="px-4 py-6 sm:px-6 lg:px-8">{children}</div>
-        </main>
-      </div>
+      <main className="min-w-0 flex-1">
+        <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          {children}
+        </div>
+      </main>
     </div>
   );
 };

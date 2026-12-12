@@ -3,22 +3,22 @@ import type { ChangeEvent, FormEvent } from 'react';
 import { TrainingLocation } from '../../types/fitnessProfile';
 import type { StepProps } from '../../types/onboarding';
 import SelectionCard from './SelectionCard';
+import { XIcon } from '../icons';
 
 const LOCATION_OPTIONS: ReadonlyArray<{
   value: TrainingLocation;
   label: string;
   description: string;
 }> = [
-  { value: 'home', label: 'Home', description: 'Train where you live.' },
-  { value: 'gym', label: 'Gym', description: 'Train at a gym or club.' },
+  { value: 'home', label: 'Home', description: 'Train where you live' },
+  { value: 'gym', label: 'Gym', description: 'Train at a gym or club' },
   {
     value: 'both',
     label: 'Home + Gym',
-    description: 'Split your training between home and a gym.',
+    description: 'Split training between home and gym',
   },
 ];
 
-/** Values the backend accepts as plain strings — free-form entries are allowed too. */
 const EQUIPMENT_OPTIONS = [
   'No equipment',
   'Dumbbells',
@@ -44,7 +44,6 @@ const StepEnvironment = ({ value, onChange }: StepProps) => {
     const isSelected = value.equipment.includes(item);
 
     if (item === NO_EQUIPMENT) {
-      // "No equipment" and everything else are mutually exclusive.
       onChange({ equipment: isSelected ? [] : [NO_EQUIPMENT] });
       return;
     }
@@ -78,16 +77,16 @@ const StepEnvironment = ({ value, onChange }: StepProps) => {
   };
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <div>
         <h2
           id="onboarding-location-heading"
-          className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl"
+          className="text-xl font-medium tracking-tight text-ink"
         >
           Where will you train?
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">
-          Choose the place you use most — we will keep every workout doable there.
+        <p className="mt-1.5 text-sm text-ink-secondary">
+          Choose your primary setting so every session fits what you have
         </p>
       </div>
 
@@ -112,11 +111,11 @@ const StepEnvironment = ({ value, onChange }: StepProps) => {
       </section>
 
       <section className="space-y-3">
-        <h3 id="onboarding-equipment-heading" className="text-base font-semibold text-slate-900">
-          What equipment do you have access to?
+        <h3 id="onboarding-equipment-heading" className="text-base font-medium text-ink">
+          Available equipment
         </h3>
-        <p className="text-sm text-slate-500">
-          Select all that apply. Only exercises you can actually do will be planned.
+        <p className="text-sm text-ink-secondary">
+          Select all that apply. Only exercises matching your setup are scheduled.
         </p>
 
         <div
@@ -138,10 +137,9 @@ const StepEnvironment = ({ value, onChange }: StepProps) => {
           ))}
         </div>
 
-        {/* Free-form additions for anything not listed above. */}
         <form
           onSubmit={handleAddCustom}
-          className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-4"
+          className="rounded-xl border border-dashed border-hairline-strong bg-canvas p-4"
         >
           <label htmlFor="custom-equipment" className="af-label">
             Other equipment (optional)
@@ -154,14 +152,14 @@ const StepEnvironment = ({ value, onChange }: StepProps) => {
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
                 setCustomEquipment(event.target.value)
               }
-              placeholder="e.g. Kettlebell, cable machine"
+              placeholder="Kettlebell, cable machine"
               maxLength={60}
               className="af-input sm:flex-1"
             />
             <button
               type="submit"
               disabled={customEquipment.trim() === ''}
-              className="af-btn-secondary shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
+              className="af-btn-secondary shrink-0"
             >
               Add
             </button>
@@ -174,19 +172,17 @@ const StepEnvironment = ({ value, onChange }: StepProps) => {
                   <button
                     type="button"
                     onClick={() => removeCustom(item)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 py-1 pl-3 pr-2 text-xs font-semibold text-brand-800 transition-colors hover:border-brand-300 hover:bg-brand-100 focus-visible:ring-4 focus-visible:ring-brand-500/30 focus-visible:outline-none"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-accent/30 bg-accent-tint px-2.5 py-1 text-xs font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-tint/70 focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none"
                   >
                     <span className="max-w-[14rem] truncate">{item}</span>
-                    <span aria-hidden="true" className="text-sm leading-none text-brand-500">
-                      ×
-                    </span>
+                    <XIcon className="h-3.5 w-3.5" />
                     <span className="sr-only">Remove {item}</span>
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="af-hint">Anything you own that is not listed can be added here.</p>
+            <p className="af-hint">Add anything else you train with</p>
           )}
         </form>
       </section>

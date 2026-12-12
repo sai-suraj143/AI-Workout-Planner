@@ -26,11 +26,11 @@ import StepAdditionalNotes from '../components/onboarding/StepAdditionalNotes';
 const STEP_LABELS: Record<StepId, string> = {
   goal: 'Goal',
   experience: 'Experience',
-  environment: 'Training Environment',
+  environment: 'Training environment',
   availability: 'Availability',
   preferences: 'Preferences',
   sport: 'Sport',
-  notes: 'Additional Notes',
+  notes: 'Additional notes',
 };
 
 const STEP_COMPONENTS: Record<StepId, ComponentType<StepProps>> = {
@@ -43,7 +43,6 @@ const STEP_COMPONENTS: Record<StepId, ComponentType<StepProps>> = {
   notes: StepAdditionalNotes,
 };
 
-/** Wizard order comes straight from the validation layer so the two never drift. */
 const STEPS = STEP_ORDER.map((id) => ({
   id,
   label: STEP_LABELS[id],
@@ -69,13 +68,6 @@ const Onboarding = () => {
   const [seeded, setSeeded] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Seed the form the first time the profile query settles: an existing
-  // profile always wins over a local draft, and a brand-new user falls back to
-  // safe defaults. This is derived during render (React's "adjust state when
-  // something changes" pattern) rather than from an effect, so there is no
-  // extra render pass and no state update buried in an effect. While the query
-  // is still pending — or has failed — the form stays `null` and the matching
-  // loading / error state is shown instead.
   if (!seeded && !isPending && !profileError) {
     setSeeded(true);
     if (profile) {
@@ -86,21 +78,15 @@ const Onboarding = () => {
     }
   }
 
-  // A saved profile makes any leftover local draft obsolete.
   useEffect(() => {
     if (profile && userId) clearOnboardingDraft(userId);
   }, [profile, userId]);
 
-  // Keep a per-user draft while there is no saved profile yet, so a refresh
-  // does not throw away several minutes of answers.
   useEffect(() => {
     if (!form || profile || !userId) return;
     saveOnboardingDraft(userId, form);
   }, [form, profile, userId]);
 
-  // Move focus to the step panel whenever the step actually changes, so
-  // keyboard and screen-reader users land on the new content instead of on a
-  // button that just unmounted. The initial mount is skipped on purpose.
   const lastFocusedStepRef = useRef(currentStepIndex);
   useEffect(() => {
     if (lastFocusedStepRef.current === currentStepIndex) return;
@@ -139,7 +125,6 @@ const Onboarding = () => {
 
     const built = buildProfilePayload(form);
     if (!built.ok) {
-      // Never send an invalid payload — jump back to the step that needs work.
       const invalidIndex = STEP_ORDER.indexOf(built.step);
       if (invalidIndex >= 0) setCurrentStepIndex(invalidIndex);
       setSubmitError(built.message);
@@ -157,14 +142,12 @@ const Onboarding = () => {
     }
   };
 
-  /* ------------------------------------------------------------- states */
-
   if (profileError && !form) {
     return (
       <OnboardingLayout
-        eyebrow="Your profile"
-        title="We couldn't load your profile"
-        subtitle="Something went wrong while fetching your answers."
+        eyebrow="Profile"
+        title="Could not load your profile"
+        subtitle="Something went wrong while fetching your saved answers."
         footer={
           <button type="button" onClick={() => void refetch()} className="af-btn-primary">
             Try again
@@ -184,13 +167,13 @@ const Onboarding = () => {
   if (isPending || !form) {
     return (
       <OnboardingLayout
-        eyebrow="Your profile"
-        title="Setting up your profile"
-        subtitle="This only takes a minute."
+        eyebrow="Profile"
+        title="Training profile"
+        subtitle="Loading your saved training settings"
       >
         <p className="af-hint inline-flex items-center gap-2" role="status">
-          <SpinnerIcon className="h-4 w-4 animate-spin" />
-          Loading your profile…
+          <SpinnerIcon className="h-4 w-4 text-ink-muted" />
+          Loading profile…
         </p>
       </OnboardingLayout>
     );
@@ -198,13 +181,11 @@ const Onboarding = () => {
 
   const StepComponent = currentStep.Component;
 
-  /* -------------------------------------------------------------- render */
-
   return (
     <OnboardingLayout
-      eyebrow="Set up your plan"
-      title="Let's build your profile"
-      subtitle="A few quick questions about your goals, schedule and training setup — you can change any of this later."
+      eyebrow="Training profile"
+      title="Set up your training profile"
+      subtitle="Answer a few questions about your goals, schedule, and equipment"
       footer={
         <div className="space-y-3">
           <FormError message={submitError} />
@@ -219,7 +200,7 @@ const Onboarding = () => {
                 type="button"
                 onClick={handleBack}
                 disabled={isSubmitting}
-                className="af-btn-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                className="af-btn-secondary"
               >
                 Back
               </button>
@@ -230,15 +211,15 @@ const Onboarding = () => {
                 type="button"
                 onClick={() => void handleSubmit()}
                 disabled={isSubmitting}
-                className="af-btn-primary disabled:cursor-not-allowed disabled:opacity-60"
+                className="af-btn-primary"
               >
                 {isSubmitting ? (
                   <>
                     <SpinnerIcon />
-                    Saving your profile…
+                    Saving profile…
                   </>
                 ) : (
-                  'Complete Profile'
+                  'Save profile'
                 )}
               </button>
             ) : (
@@ -246,7 +227,7 @@ const Onboarding = () => {
                 type="button"
                 onClick={handleContinue}
                 disabled={isSubmitting || stepMessage !== null}
-                className="af-btn-primary disabled:cursor-not-allowed disabled:opacity-60"
+                className="af-btn-primary"
               >
                 Continue
               </button>
@@ -256,13 +237,13 @@ const Onboarding = () => {
           <p className="af-hint" aria-live="polite">
             {stepMessage ??
               (isLastStep
-                ? 'Everything looks good — you can still go back and change anything.'
-                : 'You can go back at any time without losing your answers.')}
+                ? 'Everything looks good — you can still go back and edit any step.'
+                : 'You can change any answer later.')}
           </p>
         </div>
       }
     >
-      <div className="space-y-7">
+      <div className="space-y-6">
         <OnboardingProgress
           currentStep={currentStepIndex + 1}
           totalSteps={STEPS.length}

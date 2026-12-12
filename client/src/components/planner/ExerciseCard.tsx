@@ -13,7 +13,7 @@ interface ExerciseCardProps {
 
 const replacementReasons = [
   { value: 'equipment_unavailable', label: 'Equipment unavailable' },
-  { value: 'dont_prefer', label: 'Don\'t prefer' },
+  { value: 'dont_prefer', label: "Don't prefer" },
   { value: 'too_difficult', label: 'Too difficult' },
   { value: 'too_easy', label: 'Too easy' },
   { value: 'different_variation', label: 'Different variation' },
@@ -21,12 +21,18 @@ const replacementReasons = [
 ] as const;
 
 /**
- * One exercise inside a workout day: name, prescription (sets × reps OR a
- * duration), rest, equipment, instructions and any safety note.
+ * One exercise inside a workout day: name, monospace prescription, rest,
+ * equipment, instructions and any safety note.
  */
-export const ExerciseCard = ({ exercise, planId, dayIndex, exerciseIndex }: ExerciseCardProps) => {
+export const ExerciseCard = ({
+  exercise,
+  planId,
+  dayIndex,
+  exerciseIndex,
+}: ExerciseCardProps) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [reason, setReason] = useState<(typeof replacementReasons)[number]['value']>('equipment_unavailable');
+  const [reason, setReason] =
+    useState<(typeof replacementReasons)[number]['value']>('equipment_unavailable');
   const [notes, setNotes] = useState('');
   const substituteMutation = useSubstituteExercise();
 
@@ -72,62 +78,76 @@ export const ExerciseCard = ({ exercise, planId, dayIndex, exerciseIndex }: Exer
 
   return (
     <>
-      <li className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h4 className="text-sm font-semibold text-slate-900">{exercise.name}</h4>
-          <p className="text-xs font-medium text-slate-500">{meta.join(' · ')}</p>
+      <li className="rounded-xl border border-hairline bg-canvas p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h4 className="text-sm font-medium text-ink">{exercise.name}</h4>
+              <p className="text-xs text-ink-muted">{meta.join(' · ')}</p>
+            </div>
+
+            {prescription.length > 0 && (
+              <p className="mt-1.5 font-mono text-xs font-medium text-accent-ink af-num">
+                {prescription.join(' · ')}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsOpen(true)}
+            className="af-btn-secondary h-8 px-3 text-xs"
+          >
+            Replace
+          </button>
         </div>
 
-        {prescription.length > 0 && (
-          <p className="mt-1.5 text-sm font-medium text-brand-700">{prescription.join(' · ')}</p>
-        )}
-
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">{exercise.instructions}</p>
+        <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">{exercise.instructions}</p>
 
         {exercise.safetyNotes && (
-          <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs leading-relaxed text-amber-800">
-            <AlertIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <p className="mt-3 flex items-start gap-2 rounded-lg bg-caution-tint px-3 py-2 text-xs leading-relaxed text-caution">
+            <AlertIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              <span className="font-semibold">Safety: </span>
+              <span className="font-medium">Safety: </span>
               {exercise.safetyNotes}
             </span>
           </p>
         )}
 
         {exercise.alternatives && exercise.alternatives.length > 0 && (
-          <p className="mt-2 text-xs leading-relaxed text-slate-500">
-            <span className="font-semibold">Alternatives: </span>
+          <p className="mt-2.5 text-xs text-ink-muted">
+            <span className="font-medium text-ink-secondary">Alternatives: </span>
             {exercise.alternatives.join(', ')}
           </p>
         )}
-
-        <div className="mt-4">
-          <button
-            type="button"
-            onClick={() => setIsOpen(true)}
-            className="rounded-xl border border-brand-200 bg-white px-3 py-2 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 focus-visible:ring-4 focus-visible:ring-brand-500/20 focus-visible:outline-none"
-          >
-            Replace
-          </button>
-        </div>
       </li>
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">Replace exercise</h3>
-            <p className="mt-1 text-sm text-slate-500">Find a suitable alternative for {exercise.name}.</p>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+          onClick={() => setIsOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-hairline bg-surface p-6 shadow-[0_8px_24px_rgba(28,25,23,0.12)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-medium text-ink">Replace exercise</h3>
+            <p className="mt-1 text-sm text-ink-secondary">
+              Find an alternative for {exercise.name}
+            </p>
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               <div>
-                <label htmlFor={`reason-${exerciseIndex}`} className="mb-1 block text-sm font-medium text-slate-700">
+                <label htmlFor={`reason-${exerciseIndex}`} className="af-label">
                   Reason
                 </label>
                 <select
                   id={`reason-${exerciseIndex}`}
                   value={reason}
-                  onChange={(event) => setReason(event.target.value as (typeof replacementReasons)[number]['value'])}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  onChange={(event) =>
+                    setReason(event.target.value as (typeof replacementReasons)[number]['value'])
+                  }
+                  className="af-input"
                 >
                   {replacementReasons.map((entry) => (
                     <option key={entry.value} value={entry.value}>
@@ -138,7 +158,7 @@ export const ExerciseCard = ({ exercise, planId, dayIndex, exerciseIndex }: Exer
               </div>
 
               <div>
-                <label htmlFor={`notes-${exerciseIndex}`} className="mb-1 block text-sm font-medium text-slate-700">
+                <label htmlFor={`notes-${exerciseIndex}`} className="af-label">
                   Notes (optional)
                 </label>
                 <textarea
@@ -147,14 +167,17 @@ export const ExerciseCard = ({ exercise, planId, dayIndex, exerciseIndex }: Exer
                   onChange={(event) => setNotes(event.target.value)}
                   maxLength={300}
                   rows={4}
-                  placeholder="Add any context for the replacement."
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  placeholder="Context for the replacement"
+                  className="af-input"
                 />
               </div>
 
               {substituteMutation.error && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                  {planErrorMessage(substituteMutation.error, 'We could not find a replacement for this exercise.')}
+                <div className="af-alert-error">
+                  {planErrorMessage(
+                    substituteMutation.error,
+                    'We could not find a replacement for this exercise.',
+                  )}
                 </div>
               )}
 
@@ -162,16 +185,16 @@ export const ExerciseCard = ({ exercise, planId, dayIndex, exerciseIndex }: Exer
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  className="af-btn-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={substituteMutation.isPending}
-                  className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500 disabled:cursor-not-allowed disabled:bg-brand-300"
+                  className="af-btn-primary"
                 >
-                  {substituteMutation.isPending ? 'Finding a suitable replacement...' : 'Find Replacement'}
+                  {substituteMutation.isPending ? 'Finding replacement…' : 'Find replacement'}
                 </button>
               </div>
             </form>

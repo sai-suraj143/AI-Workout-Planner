@@ -10,17 +10,17 @@ const EXPERIENCE_OPTIONS: ReadonlyArray<{
   {
     value: 'beginner',
     label: 'Beginner',
-    description: 'New to structured training, or getting back into it after a break.',
+    description: 'New to structured training, or returning after a break',
   },
   {
     value: 'intermediate',
     label: 'Intermediate',
-    description: 'You train most weeks and know your way around the basics.',
+    description: 'You train most weeks and know the fundamentals',
   },
   {
     value: 'advanced',
     label: 'Advanced',
-    description: 'You have been training consistently for a long time and want more challenge.',
+    description: 'Training consistently long-term and ready for higher volume',
   },
 ];
 
@@ -29,13 +29,12 @@ const StepExperience = ({ value, onChange }: StepProps) => (
     <div>
       <h2
         id="onboarding-experience-heading"
-        className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl"
+        className="text-xl font-medium tracking-tight text-ink"
       >
         What&apos;s your experience level?
       </h2>
-      <p className="mt-2 text-sm leading-relaxed text-slate-500">
-        This sets the starting intensity and complexity of your sessions. There is no right answer
-        — we will progress you at a sensible pace.
+      <p className="mt-1.5 text-sm text-ink-secondary">
+        Sets starting intensity and exercise complexity
       </p>
     </div>
 

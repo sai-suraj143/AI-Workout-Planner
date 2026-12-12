@@ -7,7 +7,7 @@ interface GeneratePlanButtonProps {
 
 /**
  * Single entry point for generation. Disabled while a request is in flight so a
- * double click cannot start two AI generations (the server guards too).
+ * double click cannot start two generations.
  */
 export const GeneratePlanButton = ({ onGenerate, isGenerating }: GeneratePlanButtonProps) => (
   <button
@@ -15,15 +15,15 @@ export const GeneratePlanButton = ({ onGenerate, isGenerating }: GeneratePlanBut
     onClick={onGenerate}
     disabled={isGenerating}
     aria-busy={isGenerating}
-    className="af-btn-primary w-full sm:w-auto"
+    className="af-btn-primary w-full shrink-0 sm:w-auto"
   >
     {isGenerating ? (
       <>
-        <SpinnerIcon className="h-4 w-4 animate-spin" />
-        Creating your personalized plan…
+        <SpinnerIcon />
+        Creating plan…
       </>
     ) : (
-      <>Generate My Plan</>
+      'Generate plan'
     )}
   </button>
 );
