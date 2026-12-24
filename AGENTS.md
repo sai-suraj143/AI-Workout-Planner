@@ -1,0 +1,11 @@
+# AdaptiveFit rules
+- Stack: React 19 + Vite client, Express 5 + Mongoose 9 server, TypeScript.
+- Layers: routes > middleware > controllers > services > models.
+- Read the relevant source files before editing. If code differs from the task or docs, stop and report.
+- Keep old MongoDB documents readable. No destructive migrations.
+- Scope every query by req.user._id.
+- Validate input with Zod and use the parsed result, not req.body.
+- Coaching logic lives in pure, unit-tested functions.
+- No new dependency without saying why. Never read or commit .env values.
+- Do not change unrelated code.
+- Done means: server build and tests pass, client build and lint pass. Paste the real output and list anything not verified.
