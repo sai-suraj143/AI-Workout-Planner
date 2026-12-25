@@ -1,11 +1,4 @@
-import {
-  GoogleGenerativeAI,
-  GoogleGenerativeAIAbortError,
-  GoogleGenerativeAIError,
-  GoogleGenerativeAIFetchError,
-  GoogleGenerativeAIRequestInputError,
-  GoogleGenerativeAIResponseError,
-} from '@google/generative-ai';
+import { GoogleGenAI, ApiError } from '@google/genai';
 
 /**
  * Thin Gemini wrapper: prompt in → parsed JSON out.
@@ -26,7 +19,7 @@ export type GeminiFailureKind =
   | 'malformed_json';
 
 const CLIENT_MESSAGES: Record<GeminiFailureKind, string> = {
-  not_configured: 'AI plan generation is not configured on this server. Set GEMINI_API_KEY and restart it.',
+  not_configured: 'AI plan generation is not configured on this server. Set GEMINI_API_KEY and GEMINI_MODEL and restart it.',
   timeout: 'The AI service timed out while creating your plan. Please try again.',
   rate_limited: 'The AI service is busy right now. Please wait a minute and try again.',
   credentials: 'The AI service rejected this server\'s credentials. Check GEMINI_API_KEY on the server.',
@@ -63,15 +56,38 @@ export interface GeminiJsonResult {
   durationMs: number;
 }
 
+export interface GeminiClientLike {
+  models: {
+    generateContent: (params: {
+      model: string;
+      contents: string;
+      config?: {
+        temperature?: number;
+        topP?: number;
+        topK?: number;
+        maxOutputTokens?: number;
+        responseMimeType?: string;
+        httpOptions?: { timeout?: number };
+        abortSignal?: AbortSignal;
+      };
+    }) => Promise<{
+      text?: string;
+      promptFeedback?: { blockReason?: string };
+      candidates?: unknown[];
+    }>;
+  };
+}
+
 interface GeminiServiceOptions {
   /** Testing hook. Falls back to GEMINI_API_KEY at call time. */
   apiKey?: string;
   /** Testing hook. Falls back to GEMINI_MODEL at call time. */
   model?: string;
   timeoutMs?: number;
+  /** Testing hook to supply a mock @google/genai-compatible client. */
+  clientFactory?: (apiKey: string) => GeminiClientLike;
 }
 
-const DEFAULT_MODEL = 'gemini-1.5-flash';
 const DEFAULT_TIMEOUT_MS = 45_000;
 /** Room for a full 7-day plan with per-exercise instructions. */
 const MAX_OUTPUT_TOKENS = 8192;
@@ -134,22 +150,29 @@ export class GeminiService {
   private readonly apiKeyOverride?: string;
   private readonly modelOverride?: string;
   private readonly timeoutMs: number;
+  private readonly clientFactory: (apiKey: string) => GeminiClientLike;
 
   constructor(options: GeminiServiceOptions = {}) {
     this.apiKeyOverride = options.apiKey;
     this.modelOverride = options.model;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.clientFactory =
+      options.clientFactory ?? ((apiKey: string) => new GoogleGenAI({ apiKey }));
   }
 
   private resolveConfig(): { apiKey: string; model: string } {
     // Read at call time so a restarted server picks up .env changes without a
-    // rebuild, and so a missing key fails this request only — never the app.
+    // rebuild, and so a missing key or model fails this request only — never the app.
     const apiKey = (this.apiKeyOverride ?? process.env.GEMINI_API_KEY ?? '').trim();
     if (!apiKey) {
       throw new GeminiConfigError('missing GEMINI_API_KEY');
     }
 
-    const model = (this.modelOverride ?? process.env.GEMINI_MODEL ?? '').trim() || DEFAULT_MODEL;
+    const model = (this.modelOverride ?? process.env.GEMINI_MODEL ?? '').trim();
+    if (!model) {
+      throw new GeminiConfigError('missing GEMINI_MODEL');
+    }
+
     return { apiKey, model };
   }
 
@@ -163,26 +186,29 @@ export class GeminiService {
     const { apiKey, model } = this.resolveConfig();
     const startedAt = Date.now();
 
-    const client = new GoogleGenerativeAI(apiKey);
-    const generativeModel = client.getGenerativeModel({ model });
+    const client = this.clientFactory(apiKey);
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, this.timeoutMs);
 
     let responseText: string;
     try {
-      const result = await generativeModel.generateContent(
-        {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.5,
-            topP: 0.9,
-            topK: 40,
-            maxOutputTokens: MAX_OUTPUT_TOKENS,
-            responseMimeType: 'application/json',
-          },
+      const response = await client.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          temperature: 0.5,
+          topP: 0.9,
+          topK: 40,
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
+          responseMimeType: 'application/json',
+          httpOptions: { timeout: this.timeoutMs },
+          abortSignal: controller.signal,
         },
-        { timeout: this.timeoutMs },
-      );
-
-      const response = await result.response;
+      });
 
       if (response.promptFeedback?.blockReason) {
         // Log the reason only — never the prompt contents or a key.
@@ -195,12 +221,14 @@ export class GeminiService {
         throw new GeminiServiceError('blocked');
       }
 
-      responseText = response.text();
+      responseText = response.text ?? '';
       if (!responseText.trim()) {
         throw new GeminiServiceError('malformed_json');
       }
     } catch (error) {
-      throw this.classify(error);
+      throw this.classify(error, timedOut);
+    } finally {
+      clearTimeout(timeoutHandle);
     }
 
     try {
@@ -217,12 +245,12 @@ export class GeminiService {
     }
   }
 
-  private classify(error: unknown): GeminiServiceError {
+  private classify(error: unknown, timedOut = false): GeminiServiceError {
     if (error instanceof GeminiServiceError) {
       return error;
     }
 
-    const mapped = this.mapError(error);
+    const mapped = this.mapError(error, timedOut);
     // Server-side diagnostic only: kind + HTTP status + a truncated SDK message.
     // The API key travels in a header the SDK strips from error output, and the
     // client only ever receives `mapped.message`.
@@ -234,30 +262,28 @@ export class GeminiService {
     return mapped;
   }
 
-  private mapError(error: unknown): GeminiServiceError {
+  private mapError(error: unknown, timedOut = false): GeminiServiceError {
     if (error instanceof GeminiServiceError) {
       return error;
     }
 
-    if (error instanceof GoogleGenerativeAIAbortError) {
+    if (
+      timedOut ||
+      (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError'))
+    ) {
       return new GeminiServiceError('timeout');
     }
 
-    if (error instanceof GoogleGenerativeAIFetchError) {
+    if (error instanceof ApiError) {
       const status = error.status;
       if (status === 429) return new GeminiServiceError('rate_limited', undefined, status);
       if (status === 401 || status === 403) return new GeminiServiceError('credentials', undefined, status);
       if (status === 404) return new GeminiServiceError('not_configured', 'unknown model name', status);
-      if (status && status >= 500) return new GeminiServiceError('unavailable', undefined, status);
+      if (status === 400 && /API_KEY_INVALID|API key/i.test(error.message)) {
+        return new GeminiServiceError('credentials', undefined, status);
+      }
+      if (status >= 500) return new GeminiServiceError('unavailable', undefined, status);
       return new GeminiServiceError('unavailable', status ? `HTTP ${status}` : undefined, status);
-    }
-
-    if (error instanceof GoogleGenerativeAIResponseError) {
-      return new GeminiServiceError('blocked');
-    }
-
-    if (error instanceof GoogleGenerativeAIRequestInputError) {
-      return new GeminiServiceError('unavailable', 'request rejected');
     }
 
     const message = error instanceof Error ? error.message : '';
@@ -266,9 +292,6 @@ export class GeminiService {
     }
     if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|network/i.test(message)) {
       return new GeminiServiceError('unavailable', 'network error');
-    }
-    if (error instanceof GoogleGenerativeAIError) {
-      return new GeminiServiceError('unavailable');
     }
 
     return new GeminiServiceError('unavailable');

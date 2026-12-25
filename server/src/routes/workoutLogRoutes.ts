@@ -9,12 +9,14 @@ import {
   getWorkoutHistory 
 } from '../controllers/workoutLogController';
 import { requireAuth } from '../middleware/authMiddleware';
+import { workoutLogLimiter } from '../middleware/rateLimiters';
 import { validateStartWorkout, validateUpdateWorkout } from '../validators/workoutLogValidators';
 
 const router = Router();
 
-// All routes require authentication
+// All routes require authentication and use the per-user autosave limiter
 router.use(requireAuth);
+router.use(workoutLogLimiter);
 
 // Start a workout session from a specific plan/day
 router.post('/start', validateStartWorkout, startWorkout);

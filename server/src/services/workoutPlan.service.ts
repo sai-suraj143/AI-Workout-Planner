@@ -213,7 +213,7 @@ export class WorkoutPlanService {
       throw new PlanServiceError(400, 'The suggested replacement uses equipment that is not available in your profile.', 'equipment_unavailable');
     }
 
-    if (profile.trainingLocation === 'home' && ['barbell', 'dumbbells', 'kettlebells', 'pull_up_bar'].includes(equipment)) {
+    if (profile.trainingLocation === 'home' && equipment === 'barbell') {
       throw new PlanServiceError(400, 'This replacement is not compatible with a home-based training plan.', 'training_location_mismatch');
     }
 

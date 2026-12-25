@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { usePlan } from '../services/planService';
 import {
@@ -9,7 +9,11 @@ import {
   useCompleteWorkout,
   useAbandonWorkout,
 } from '../services/workoutLogService';
-import type { WorkoutExerciseLog } from '../types/workoutLog';
+import type { WorkoutExerciseLog, WorkoutLog } from '../types/workoutLog';
+import {
+  WORKOUT_SAVE_DEBOUNCE_MS,
+  WorkoutSaveController,
+} from '../utils/workoutSaveController';
 import { ArrowLeftIcon, CheckIcon, SpinnerIcon } from '../components/icons';
 
 const Workout: React.FC = () => {
@@ -43,23 +47,91 @@ const Workout: React.FC = () => {
   const { mutateAsync: abandonWorkout, isPending: isAbandoning } = useAbandonWorkout();
 
   const [entrySetReps, setEntrySetReps] = useState<Record<string, number>>({});
+  const [entrySets, setEntrySets] = useState<Record<number, number>>({});
   const [entryReps, setEntryReps] = useState<Record<number, number>>({});
   const [entrySeconds, setEntrySeconds] = useState<Record<number, number>>({});
   const [entryNotes, setEntryNotes] = useState<Record<number, string>>({});
+  const [isFlushing, setIsFlushing] = useState(false);
+
+  const updateWorkoutRef = useRef(updateWorkout);
+  useEffect(() => {
+    updateWorkoutRef.current = updateWorkout;
+  }, [updateWorkout]);
+
+  const [saveController] = useState(
+    () =>
+      new WorkoutSaveController<Partial<WorkoutLog>>({
+        delayMs: WORKOUT_SAVE_DEBOUNCE_MS,
+        save: (id, updates, options) =>
+          updateWorkoutRef.current({ id, updates, keepalive: options?.keepalive }),
+        onSaved: () => setProgressError(null),
+        onError: () =>
+          setProgressError('Could not save your workout progress. Please try again.'),
+      }),
+  );
 
   useEffect(() => {
     setEntrySetReps({});
+    setEntrySets({});
     setEntryReps({});
     setEntrySeconds({});
     setEntryNotes({});
   }, [workout?._id]);
 
-  const withEntries = (list: WorkoutExerciseLog[]): WorkoutExerciseLog[] =>
+  useEffect(() => {
+    const activeId = workout?.status === 'in_progress' ? workout._id : null;
+    if (!activeId) return;
+
+    const flushHidden = () => {
+      if (saveController.hasPending(activeId)) {
+        void saveController.flush(activeId, { keepalive: true }).catch(() => {
+          // Error is reported via onError.
+        });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushHidden();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', flushHidden);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', flushHidden);
+      flushHidden();
+    };
+  }, [saveController, workout?._id, workout?.status]);
+
+  const withEntries = (
+    list: WorkoutExerciseLog[],
+    overrides?: {
+      index: number;
+      actualSets?: number;
+      actualReps?: number;
+      actualDuration?: number;
+      notes?: string;
+    },
+  ): WorkoutExerciseLog[] =>
     list.map((ex, idx) => ({
       ...ex,
+      ...(entrySets[idx] !== undefined ? { actualSets: entrySets[idx] } : {}),
       ...(entryReps[idx] !== undefined ? { actualReps: entryReps[idx] } : {}),
       ...(entrySeconds[idx] !== undefined ? { actualDuration: entrySeconds[idx] } : {}),
       ...(entryNotes[idx] !== undefined ? { notes: entryNotes[idx] } : {}),
+      ...(overrides && overrides.index === idx
+        ? {
+            ...(overrides.actualSets !== undefined ? { actualSets: overrides.actualSets } : {}),
+            ...(overrides.actualReps !== undefined ? { actualReps: overrides.actualReps } : {}),
+            ...(overrides.actualDuration !== undefined
+              ? { actualDuration: overrides.actualDuration }
+              : {}),
+            ...(overrides.notes !== undefined ? { notes: overrides.notes } : {}),
+          }
+        : {}),
     }));
 
   useEffect(() => {
@@ -96,9 +168,8 @@ const Workout: React.FC = () => {
     };
 
     try {
-      await updateWorkout({
-        id: workout._id,
-        updates: { exercises: updatedExercises },
+      await saveController.saveImmediate(workout._id, {
+        exercises: updatedExercises,
       });
       setProgressError(null);
     } catch {
@@ -106,49 +177,37 @@ const Workout: React.FC = () => {
     }
   };
 
-  const completeSet = async (exerciseIndex: number, setNumber: number, actualReps: number) => {
+  const completeSet = (exerciseIndex: number, setNumber: number, actualReps: number) => {
     if (!workout) return;
 
-    const updatedExercises = withEntries([...workout.exercises]);
-    const exercise = updatedExercises[exerciseIndex];
+    const nextActualSets = Math.max(
+      entrySets[exerciseIndex] ?? workout.exercises[exerciseIndex]?.actualSets ?? 0,
+      setNumber,
+    );
+    setEntrySets((prev) => ({ ...prev, [exerciseIndex]: nextActualSets }));
 
-    updatedExercises[exerciseIndex] = {
-      ...exercise,
-      actualSets: Math.max(exercise.actualSets || 0, setNumber),
+    const updatedExercises = withEntries([...workout.exercises], {
+      index: exerciseIndex,
+      actualSets: nextActualSets,
       actualReps,
-    };
+    });
 
-    try {
-      await updateWorkout({
-        id: workout._id,
-        updates: { exercises: updatedExercises },
-      });
-      setProgressError(null);
-    } catch {
-      setProgressError('Could not save your performance. Please try again.');
-    }
+    saveController.schedule(workout._id, {
+      exercises: updatedExercises,
+    });
   };
 
-  const completeDurationExercise = async (exerciseIndex: number, actualDuration: number) => {
+  const completeDurationExercise = (exerciseIndex: number, actualDuration: number) => {
     if (!workout) return;
 
-    const updatedExercises = withEntries([...workout.exercises]);
-    const exercise = updatedExercises[exerciseIndex];
-
-    updatedExercises[exerciseIndex] = {
-      ...exercise,
+    const updatedExercises = withEntries([...workout.exercises], {
+      index: exerciseIndex,
       actualDuration,
-    };
+    });
 
-    try {
-      await updateWorkout({
-        id: workout._id,
-        updates: { exercises: updatedExercises },
-      });
-      setProgressError(null);
-    } catch {
-      setProgressError('Could not save your performance. Please try again.');
-    }
+    saveController.schedule(workout._id, {
+      exercises: updatedExercises,
+    });
   };
 
   const skipExercise = async (exerciseIndex: number) => {
@@ -164,9 +223,8 @@ const Workout: React.FC = () => {
     };
 
     try {
-      await updateWorkout({
-        id: workout._id,
-        updates: { exercises: updatedExercises },
+      await saveController.saveImmediate(workout._id, {
+        exercises: updatedExercises,
       });
       setProgressError(null);
     } catch {
@@ -177,11 +235,22 @@ const Workout: React.FC = () => {
   const handleCompleteWorkout = async () => {
     if (!workout) return;
 
+    setIsFlushing(true);
+    try {
+      await saveController.flush(workout._id);
+    } catch {
+      setProgressError('Could not save your pending progress before completing. Please try again.');
+      setIsFlushing(false);
+      return;
+    }
+
     try {
       await completeWorkout(workout._id);
       navigate('/history');
     } catch {
       setProgressError('Could not complete the workout. Please try again.');
+    } finally {
+      setIsFlushing(false);
     }
   };
 
@@ -193,11 +262,22 @@ const Workout: React.FC = () => {
         'Are you sure you want to abandon this workout? Your progress will be saved.',
       )
     ) {
+      setIsFlushing(true);
+      try {
+        await saveController.flush(workout._id);
+      } catch {
+        setProgressError('Could not save your pending progress before abandoning. Please try again.');
+        setIsFlushing(false);
+        return;
+      }
+
       try {
         await abandonWorkout(workout._id);
         navigate('/planner');
       } catch {
         setProgressError('Could not abandon the workout. Please try again.');
+      } finally {
+        setIsFlushing(false);
       }
     }
   };
@@ -579,19 +659,13 @@ const Workout: React.FC = () => {
                             if (!workout) return;
                             const value = e.target.value;
                             setEntryNotes((prev) => ({ ...prev, [index]: value }));
-                            const updatedExercises = withEntries([...workout.exercises]);
-                            updatedExercises[index] = {
-                              ...updatedExercises[index],
+                            const updatedExercises = withEntries([...workout.exercises], {
+                              index,
                               notes: value,
-                            };
-                            updateWorkout({
-                              id: workout._id,
-                              updates: { exercises: updatedExercises },
-                            })
-                              .then(() => setProgressError(null))
-                              .catch(() => {
-                                setProgressError('Could not save your notes. Please try again.');
-                              });
+                            });
+                            saveController.schedule(workout._id, {
+                              exercises: updatedExercises,
+                            });
                           }}
                           className="af-input"
                           rows={2}
@@ -637,7 +711,7 @@ const Workout: React.FC = () => {
             <button
               type="button"
               onClick={handleAbandonWorkout}
-              disabled={isAbandoning || isCompleting}
+              disabled={isAbandoning || isCompleting || isFlushing}
               className="af-btn-secondary"
             >
               {isAbandoning ? 'Abandoning…' : 'Abandon workout'}
@@ -645,7 +719,7 @@ const Workout: React.FC = () => {
             <button
               type="button"
               onClick={handleCompleteWorkout}
-              disabled={isCompleting || isAbandoning}
+              disabled={isCompleting || isAbandoning || isFlushing}
               className="af-btn-primary"
             >
               {isCompleting ? 'Completing…' : 'Complete workout'}

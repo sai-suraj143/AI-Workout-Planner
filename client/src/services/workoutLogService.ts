@@ -112,10 +112,12 @@ export const useUpdateWorkout = () => {
   return useMutation({
     mutationFn: async ({
       id,
-      updates
+      updates,
+      keepalive,
     }: {
       id: string;
       updates: Partial<WorkoutLog>;
+      keepalive?: boolean;
     }) => {
       const send = async (): Promise<WorkoutLog> => {
         const response = await fetch(`${API_BASE}/workouts/${id}`, {
@@ -125,6 +127,7 @@ export const useUpdateWorkout = () => {
           },
           body: JSON.stringify(updates),
           credentials: 'include',
+          ...(keepalive ? { keepalive: true } : {}),
         });
 
         if (!response.ok) {
