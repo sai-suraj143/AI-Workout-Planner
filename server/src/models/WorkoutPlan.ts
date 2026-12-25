@@ -58,6 +58,7 @@ export type WorkoutStatus = typeof WorkoutStatus[number];
 // Sub-interfaces for nested objects
 export interface IExercise {
   exerciseId?: string; // Reference to exercise library if we had one
+  exerciseKey?: string; // Matched key from Exercise catalog
   name: string;
   category: ExerciseCategory;
   muscleGroup?: string;
@@ -135,6 +136,7 @@ const WorkoutPlanSchema: Schema<IWorkoutPlan> = new Schema(
       restDay: { type: Boolean, required: true, default: false },
       exercises: [{
         exerciseId: { type: String },
+        exerciseKey: { type: String },
         name: { type: String, required: true },
         category: { type: String, required: true, enum: ExerciseCategory },
         muscleGroup: { type: String },

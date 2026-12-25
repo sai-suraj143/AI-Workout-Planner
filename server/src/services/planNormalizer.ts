@@ -33,6 +33,7 @@ export interface NormalizedExercise {
   /** Always an array after normalisation. */
   alternatives: string[];
   exerciseId?: string;
+  exerciseKey?: string;
   muscleGroup?: string;
   equipment?: string;
   sets?: number;

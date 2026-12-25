@@ -118,9 +118,11 @@ export class WorkoutLogService {
           })
         );
 
+        const resolvedKey = exercise.exerciseKey || exercise.exerciseId || undefined;
+
         return {
           exerciseId: exercise.exerciseId || '',
-          ...(exercise.exerciseId ? { exerciseKey: exercise.exerciseId } : {}),
+          ...(resolvedKey ? { exerciseKey: resolvedKey } : {}),
           exerciseName: exercise.name,
           plannedSets: exercise.sets,
           plannedReps: exercise.reps,

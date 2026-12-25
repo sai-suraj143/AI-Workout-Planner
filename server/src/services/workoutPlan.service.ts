@@ -35,6 +35,11 @@ import {
   type AdaptivePlanContext,
   type AdaptationOutcome,
 } from './adaptation';
+import {
+  loadExerciseLookup,
+  resolveExerciseKeysForNames,
+  type ExerciseLookupMap,
+} from './exerciseMatcher.service';
 
 /**
  * Workout plan business logic. Controllers stay thin; the prompt and the Gemini
@@ -60,6 +65,7 @@ export class PlanServiceError extends Error {
 }
 
 export type PlanGenerator = (prompt: string) => Promise<GeminiJsonResult>;
+export type ExerciseLookupLoader = () => Promise<ExerciseLookupMap>;
 
 /** One retry after the first failure, never more (Phase 2 §17). */
 const MAX_AI_ATTEMPTS = 2;
@@ -95,7 +101,34 @@ const toPlanServiceError = (error: unknown): PlanServiceError => {
 };
 
 export class WorkoutPlanService {
-  constructor(private readonly generate: PlanGenerator = (prompt) => geminiService.generateJson(prompt)) {}
+  constructor(
+    private readonly generate: PlanGenerator = (prompt) => geminiService.generateJson(prompt),
+    private readonly loadLookup: ExerciseLookupLoader = () => loadExerciseLookup(),
+  ) {}
+
+  private async attachExerciseKeys(
+    plan: NormalizedWorkoutPlan,
+    context: string,
+  ): Promise<NormalizedWorkoutPlan> {
+    const names = plan.days.flatMap((day) =>
+      day.restDay ? [] : day.exercises.map((exercise) => exercise.name),
+    );
+    if (names.length === 0) return plan;
+
+    const lookup = await this.loadLookup();
+    const matched = resolveExerciseKeysForNames(names, lookup, context);
+
+    return {
+      ...plan,
+      days: plan.days.map((day) => ({
+        ...day,
+        exercises: day.exercises.map((exercise) => {
+          const exerciseKey = matched.get(exercise.name);
+          return exerciseKey ? { ...exercise, exerciseKey } : exercise;
+        }),
+      })),
+    };
+  }
 
   private getAdaptiveGenerationKey(userId: string): string {
     const now = new Date();
@@ -307,13 +340,24 @@ export class WorkoutPlanService {
         throw new PlanServiceError(502, 'The replacement exercise did not match the expected format.', 'ai_invalid');
       }
 
-      const replacement = {
+      const replacementBase = {
         ...parsed.data.exercise,
         restSeconds: parsed.data.exercise.restSeconds ?? 60,
         alternatives: parsed.data.exercise.alternatives ?? [],
       };
 
-      this.enforceExerciseConstraints(profile, day, exercise, replacement as Record<string, unknown>);
+      this.enforceExerciseConstraints(profile, day, exercise, replacementBase as Record<string, unknown>);
+
+      const lookup = await this.loadLookup();
+      const matchedKeys = resolveExerciseKeysForNames(
+        [replacementBase.name],
+        lookup,
+        `substitute:${planId}`,
+      );
+      const matchedKey = matchedKeys.get(replacementBase.name);
+      const replacement = matchedKey
+        ? { ...replacementBase, exerciseKey: matchedKey }
+        : replacementBase;
 
       const updateQuery = WorkoutPlan.findOneAndUpdate(
         { _id: new Types.ObjectId(planId), userId: new Types.ObjectId(userId) },
@@ -410,12 +454,23 @@ export class WorkoutPlanService {
         throw new PlanServiceError(502, 'The regenerated day did not match the expected format.', 'ai_invalid');
       }
 
+      const rawExercises = Array.isArray(parsed.data.day.exercises) ? parsed.data.day.exercises : [];
+      const lookup = await this.loadLookup();
+      const matchedKeys = resolveExerciseKeysForNames(
+        rawExercises.map((ex) => ex.name),
+        lookup,
+        `regenerate:${planId}:${dayIndex}`,
+      );
+
       const regeneratedDay = {
         ...parsed.data.day,
         dayIndex,
         dayName: day.dayName,
         restDay: Boolean(parsed.data.day.restDay),
-        exercises: Array.isArray(parsed.data.day.exercises) ? parsed.data.day.exercises : [],
+        exercises: rawExercises.map((ex) => {
+          const exerciseKey = matchedKeys.get(ex.name);
+          return exerciseKey ? { ...ex, exerciseKey } : ex;
+        }),
       };
 
       if (regeneratedDay.dayName !== day.dayName) {
@@ -493,8 +548,9 @@ export class WorkoutPlanService {
       }
 
       const { normalized, model } = await this.generateValidatedPlan(promptProfile);
+      const withKeys = await this.attachExerciseKeys(normalized, `generate:${userId}`);
 
-      return this.save(userId, normalized, model, Date.now() - startedAt);
+      return this.save(userId, withKeys, model, Date.now() - startedAt);
     } catch (error) {
       throw toPlanServiceError(error);
     } finally {
@@ -608,7 +664,8 @@ export class WorkoutPlanService {
       }
 
       const { normalized, model } = await this.generateValidatedAdaptivePlan(promptProfile, adaptiveContext, adaptation);
-      const plan = await this.save(userId, normalized, model, Date.now() - startedAt, {
+      const withKeys = await this.attachExerciseKeys(normalized, `adaptive:${userId}`);
+      const plan = await this.save(userId, withKeys, model, Date.now() - startedAt, {
         generationType: 'adaptive_plan',
         promptVersion: ADAPTIVE_PROMPT_VERSION,
         generationKey,

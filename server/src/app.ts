@@ -9,6 +9,7 @@ import planRoutes from './routes/planRoutes';
 import adaptationRoutes from './routes/adaptationRoutes';
 import workoutLogRoutes from './routes/workoutLogRoutes';
 import analyticsRoutes from './routes/analyticsRoutes';
+import exerciseRoutes from './routes/exerciseRoutes';
 
 const clientOrigins = (process.env.CLIENT_URL ?? 'http://localhost:5173')
   .split(',')
@@ -56,6 +57,7 @@ app.use('/api/plans', planRoutes);
 app.use('/api/adaptation', adaptationRoutes);
 app.use('/api/workouts', workoutLogRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/exercises', exerciseRoutes);
 
 // Health check route
 app.get('/api/health', (_req: Request, res: Response) => {
