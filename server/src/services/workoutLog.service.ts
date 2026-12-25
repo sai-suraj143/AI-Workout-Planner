@@ -1,6 +1,12 @@
 import { Types } from 'mongoose';
-import { WorkoutLog, IWorkoutLog } from '../models/WorkoutLog';
-import { WorkoutPlan, IWorkoutPlan } from '../models/WorkoutPlan';
+import {
+  WorkoutLog,
+  IWorkoutLog,
+  IWorkoutSetLog,
+  WORKOUT_LOG_SCHEMA_VERSION,
+} from '../models/WorkoutLog';
+import { WorkoutPlan } from '../models/WorkoutPlan';
+import type { UpdateWorkoutValues } from '../validators/workoutLogValidators';
 
 export class WorkoutLogServiceError extends Error {
   readonly status: number;
@@ -13,6 +19,27 @@ export class WorkoutLogServiceError extends Error {
     this.code = code;
   }
 }
+
+const deriveSummaryFromSets = (
+  sets: IWorkoutSetLog[],
+): { actualSets: number; actualReps: number; actualDuration?: number } => {
+  const completedSets = [...sets]
+    .filter((set) => set.completed)
+    .sort((a, b) => a.setNumber - b.setNumber);
+
+  const actualSets = completedSets.length;
+  const lastSetWithReps = [...completedSets]
+    .reverse()
+    .find((set) => typeof set.actualReps === 'number');
+  const actualReps = lastSetWithReps?.actualReps ?? 0;
+
+  const hasDuration = completedSets.some((set) => typeof set.durationSeconds === 'number');
+  const actualDuration = hasDuration
+    ? completedSets.reduce((sum, set) => sum + (set.durationSeconds ?? 0), 0)
+    : undefined;
+
+  return { actualSets, actualReps, actualDuration };
+};
 
 export class WorkoutLogService {
   /**
@@ -65,6 +92,7 @@ export class WorkoutLogService {
 
     // Create the workout log with planned data copied from the plan
     const workoutLog = new WorkoutLog({
+      schemaVersion: WORKOUT_LOG_SCHEMA_VERSION,
       userId: new Types.ObjectId(userId),
       planId: new Types.ObjectId(planId),
       planDayId: `${planId}-day${dayIndex}`, // Simple reference format
@@ -76,19 +104,36 @@ export class WorkoutLogService {
       actualDuration: 0,
       status: 'in_progress',
       completedAt: null,
-      exercises: day.exercises.map(exercise => ({
-        exerciseId: exercise.exerciseId || '',
-        exerciseName: exercise.name,
-        plannedSets: exercise.sets,
-        plannedReps: exercise.reps,
-        plannedDuration: exercise.durationSeconds,
-        actualSets: 0,
-        actualReps: 0,
-        actualDuration: 0,
-        completed: false,
-        skipped: false,
-        notes: undefined
-      })),
+      exercises: day.exercises.map(exercise => {
+        const plannedSetCount =
+          typeof exercise.sets === 'number' && exercise.sets > 0
+            ? Math.min(20, Math.trunc(exercise.sets))
+            : 0;
+        const prebuiltSets: IWorkoutSetLog[] = Array.from(
+          { length: plannedSetCount },
+          (_unused, index) => ({
+            setNumber: index + 1,
+            ...(exercise.reps !== undefined ? { targetReps: exercise.reps } : {}),
+            completed: false,
+          })
+        );
+
+        return {
+          exerciseId: exercise.exerciseId || '',
+          ...(exercise.exerciseId ? { exerciseKey: exercise.exerciseId } : {}),
+          exerciseName: exercise.name,
+          plannedSets: exercise.sets,
+          plannedReps: exercise.reps,
+          plannedDuration: exercise.durationSeconds,
+          actualSets: 0,
+          actualReps: 0,
+          actualDuration: 0,
+          sets: prebuiltSets,
+          completed: false,
+          skipped: false,
+          notes: undefined
+        };
+      }),
       startedAt: new Date()
     });
 
@@ -118,9 +163,16 @@ export class WorkoutLogService {
   }
 
   /**
-   * Update an in-progress workout
+   * Update an in-progress workout.
+   * Matches exercise patches by `_id`, ignores client names and planned fields,
+   * never adds or removes exercises from a partial payload, and derives
+   * `actualSets` / `actualReps` from `sets` when `sets` is present.
    */
-  async updateWorkout(userId: string, workoutId: string, updates: Partial<IWorkoutLog>): Promise<IWorkoutLog | null> {
+  async updateWorkout(
+    userId: string,
+    workoutId: string,
+    updates: UpdateWorkoutValues
+  ): Promise<IWorkoutLog | null> {
     // Ensure the workout exists and belongs to the user
     const workout = await WorkoutLog.findOne({ _id: workoutId, userId: userId });
     if (!workout) {
@@ -136,27 +188,105 @@ export class WorkoutLogService {
       );
     }
 
-    // Apply updates (excluding protected fields).
-    // Only fields that were actually provided are assigned: assigning
-    // `undefined` would clear required paths (e.g. actualDuration) and make
-    // save() fail schema validation with a 500.
-    const allowedUpdates: Partial<IWorkoutLog> = {};
     if (updates.actualDuration !== undefined) {
-      allowedUpdates.actualDuration = updates.actualDuration;
-    }
-    if (updates.exercises !== undefined) {
-      allowedUpdates.exercises = updates.exercises;
+      workout.actualDuration = updates.actualDuration;
     }
     if (updates.notes !== undefined) {
-      allowedUpdates.notes = updates.notes;
-    }
-    if (updates.completedAt !== undefined) {
-      allowedUpdates.completedAt = updates.completedAt;
+      workout.notes = updates.notes;
     }
 
-    Object.assign(workout, allowedUpdates);
+    if (updates.exercises !== undefined) {
+      const existingById = new Map(
+        workout.exercises.map((exercise) => [exercise._id.toString(), exercise])
+      );
+
+      for (const patch of updates.exercises) {
+        const existing = existingById.get(patch._id);
+        if (!existing) {
+          throw new WorkoutLogServiceError(
+            400,
+            `Unknown exercise id: ${patch._id}`,
+            'unknown_exercise'
+          );
+        }
+      }
+
+      const now = new Date();
+      for (const patch of updates.exercises) {
+        const existing = existingById.get(patch._id)!;
+
+        if (patch.completed !== undefined) {
+          existing.completed = patch.completed;
+        }
+        if (patch.skipped !== undefined) {
+          existing.skipped = patch.skipped;
+        }
+        if (patch.skipReason !== undefined) {
+          existing.skipReason = patch.skipReason;
+        }
+        if (patch.painReported !== undefined) {
+          existing.painReported = patch.painReported;
+        }
+        if (patch.notes !== undefined) {
+          existing.notes = patch.notes;
+        }
+
+        if (patch.sets !== undefined) {
+          const existingSetsByNumber = new Map(
+            (existing.sets ?? []).map((set) => [set.setNumber, set])
+          );
+
+          const normalizedSets: IWorkoutSetLog[] = patch.sets.map((incomingSet) => {
+            const previousSet = existingSetsByNumber.get(incomingSet.setNumber);
+            const loggedAt =
+              incomingSet.loggedAt ??
+              (incomingSet.completed ? previousSet?.loggedAt ?? now : undefined);
+
+            return {
+              setNumber: incomingSet.setNumber,
+              ...(incomingSet.targetReps !== undefined
+                ? { targetReps: incomingSet.targetReps }
+                : previousSet?.targetReps !== undefined
+                  ? { targetReps: previousSet.targetReps }
+                  : {}),
+              ...(incomingSet.targetWeightKg !== undefined
+                ? { targetWeightKg: incomingSet.targetWeightKg }
+                : previousSet?.targetWeightKg !== undefined
+                  ? { targetWeightKg: previousSet.targetWeightKg }
+                  : {}),
+              ...(incomingSet.actualReps !== undefined ? { actualReps: incomingSet.actualReps } : {}),
+              ...(incomingSet.weightKg !== undefined ? { weightKg: incomingSet.weightKg } : {}),
+              ...(incomingSet.durationSeconds !== undefined
+                ? { durationSeconds: incomingSet.durationSeconds }
+                : {}),
+              ...(incomingSet.rpe !== undefined ? { rpe: incomingSet.rpe } : {}),
+              completed: incomingSet.completed,
+              ...(loggedAt !== undefined ? { loggedAt } : {}),
+            };
+          });
+
+          existing.sets = normalizedSets;
+          const derived = deriveSummaryFromSets(normalizedSets);
+          existing.actualSets = derived.actualSets;
+          existing.actualReps = derived.actualReps;
+          if (derived.actualDuration !== undefined) {
+            existing.actualDuration = derived.actualDuration;
+          }
+        } else {
+          if (patch.actualSets !== undefined) {
+            existing.actualSets = patch.actualSets;
+          }
+          if (patch.actualReps !== undefined) {
+            existing.actualReps = patch.actualReps;
+          }
+          if (patch.actualDuration !== undefined) {
+            existing.actualDuration = patch.actualDuration;
+          }
+        }
+      }
+    }
+
     workout.updatedAt = new Date();
-
     return await workout.save();
   }
 

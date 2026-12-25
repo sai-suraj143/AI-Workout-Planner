@@ -10,7 +10,6 @@ import {
 } from '../controllers/workoutLogController';
 import { requireAuth } from '../middleware/authMiddleware';
 import { workoutLogLimiter } from '../middleware/rateLimiters';
-import { validateStartWorkout, validateUpdateWorkout } from '../validators/workoutLogValidators';
 
 const router = Router();
 
@@ -19,7 +18,7 @@ router.use(requireAuth);
 router.use(workoutLogLimiter);
 
 // Start a workout session from a specific plan/day
-router.post('/start', validateStartWorkout, startWorkout);
+router.post('/start', startWorkout);
 
 // Find an active log without creating one, so planned days can be viewed safely.
 router.get('/active/:planId/:dayIndex', getActiveWorkout);
@@ -28,7 +27,7 @@ router.get('/active/:planId/:dayIndex', getActiveWorkout);
 router.get('/:id', getWorkoutById);
 
 // Update an in-progress workout
-router.put('/:id', validateUpdateWorkout, updateWorkout);
+router.put('/:id', updateWorkout);
 
 // Mark workout as completed
 router.post('/:id/complete', completeWorkout);

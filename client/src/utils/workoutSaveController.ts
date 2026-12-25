@@ -2,11 +2,18 @@ export interface SaveRequestOptions {
   keepalive?: boolean;
 }
 
-export interface WorkoutSaveControllerOptions<TUpdates> {
-  delayMs?: number;
+export interface WorkoutSaveHandlers<TUpdates> {
   save: (workoutId: string, updates: TUpdates, options?: SaveRequestOptions) => Promise<unknown>;
   onError?: (error: unknown, workoutId: string) => void;
   onSaved?: (workoutId: string) => void;
+}
+
+export interface WorkoutSaveControllerOptions<TUpdates> {
+  delayMs?: number;
+  save?: WorkoutSaveHandlers<TUpdates>['save'];
+  onError?: WorkoutSaveHandlers<TUpdates>['onError'];
+  onSaved?: WorkoutSaveHandlers<TUpdates>['onSaved'];
+  merge?: (previous: TUpdates, next: TUpdates) => TUpdates;
 }
 
 interface WorkoutEntry<TUpdates> {
@@ -24,16 +31,31 @@ export const WORKOUT_SAVE_DEBOUNCE_MS = 800;
  */
 export class WorkoutSaveController<TUpdates> {
   private readonly delayMs: number;
-  private readonly saveFn: WorkoutSaveControllerOptions<TUpdates>['save'];
-  private readonly onError?: WorkoutSaveControllerOptions<TUpdates>['onError'];
-  private readonly onSaved?: WorkoutSaveControllerOptions<TUpdates>['onSaved'];
+  private readonly mergeFn?: (previous: TUpdates, next: TUpdates) => TUpdates;
+  private saveFn?: WorkoutSaveHandlers<TUpdates>['save'];
+  private onError?: WorkoutSaveHandlers<TUpdates>['onError'];
+  private onSaved?: WorkoutSaveHandlers<TUpdates>['onSaved'];
   private readonly entries = new Map<string, WorkoutEntry<TUpdates>>();
 
-  constructor(options: WorkoutSaveControllerOptions<TUpdates>) {
+  constructor(options: WorkoutSaveControllerOptions<TUpdates> = {}) {
     this.delayMs = options.delayMs ?? WORKOUT_SAVE_DEBOUNCE_MS;
     this.saveFn = options.save;
     this.onError = options.onError;
     this.onSaved = options.onSaved;
+    this.mergeFn = options.merge;
+  }
+
+  setHandlers(handlers: WorkoutSaveHandlers<TUpdates>): void {
+    this.saveFn = handlers.save;
+    this.onError = handlers.onError;
+    this.onSaved = handlers.onSaved;
+  }
+
+  private combine(previous: TUpdates | null, next: TUpdates): TUpdates {
+    if (previous === null || !this.mergeFn) {
+      return next;
+    }
+    return this.mergeFn(previous, next);
   }
 
   private getOrCreateEntry(workoutId: string): WorkoutEntry<TUpdates> {
@@ -61,9 +83,15 @@ export class WorkoutSaveController<TUpdates> {
     );
   }
 
+  hasFailed(workoutId: string): boolean {
+    const entry = this.entries.get(workoutId);
+    return Boolean(entry && entry.failedUpdates !== null);
+  }
+
   schedule(workoutId: string, updates: TUpdates): void {
     const entry = this.getOrCreateEntry(workoutId);
-    entry.pendingUpdates = updates;
+    const base = entry.pendingUpdates ?? entry.failedUpdates;
+    entry.pendingUpdates = this.combine(base, updates);
     entry.failedUpdates = null;
 
     if (entry.timer !== null) {
@@ -84,7 +112,8 @@ export class WorkoutSaveController<TUpdates> {
       clearTimeout(entry.timer);
       entry.timer = null;
     }
-    entry.pendingUpdates = updates;
+    const base = entry.pendingUpdates ?? entry.failedUpdates;
+    entry.pendingUpdates = this.combine(base, updates);
     entry.failedUpdates = null;
     return this.flush(workoutId);
   }
@@ -102,9 +131,6 @@ export class WorkoutSaveController<TUpdates> {
       try {
         await entry.inFlight;
       } catch (err) {
-        // If no newer edits superseded the failed in-flight save, surface the error
-        // unless failedUpdates was cleared. Wait: if in-flight failed, failedUpdates
-        // was populated; if no newer pendingUpdates arrived, do not proceed silently.
         if (entry.pendingUpdates === null) {
           throw err;
         }
@@ -120,24 +146,32 @@ export class WorkoutSaveController<TUpdates> {
 
       let caughtError: unknown = null;
       const run = (async () => {
+        if (!this.saveFn) {
+          throw new Error('Save handler is not configured');
+        }
         try {
           await this.saveFn(workoutId, updatesToSend, options);
           this.onSaved?.(workoutId);
         } catch (err) {
           caughtError = err;
-          if (entry.pendingUpdates === null) {
-            entry.failedUpdates = updatesToSend;
+          entry.failedUpdates =
+            entry.pendingUpdates === null
+              ? updatesToSend
+              : this.combine(updatesToSend, entry.pendingUpdates);
+          if (entry.pendingUpdates !== null) {
+            entry.pendingUpdates = null;
           }
           this.onError?.(err, workoutId);
           throw err;
         }
       })();
 
-      entry.inFlight = run.finally(() => {
-        if (entry.inFlight === run) {
+      const tracked = run.finally(() => {
+        if (entry.inFlight === tracked) {
           entry.inFlight = null;
         }
       });
+      entry.inFlight = tracked;
 
       try {
         await entry.inFlight;

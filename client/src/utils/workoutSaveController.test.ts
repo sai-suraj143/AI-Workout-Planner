@@ -85,22 +85,60 @@ describe('WorkoutSaveController', () => {
     assert.deepEqual(events, ['start:1', 'end:1', 'start:2', 'end:2']);
   });
 
-  it('rejects flush when save fails so complete/abandon can abort and show an error', async () => {
-    let errorCount = 0;
-    const controller = new WorkoutSaveController<{ reps: number }>({
-      delayMs: 800,
-      save: async () => {
-        throw new Error('Network error');
+  it('keeps offline failures visible and retryable until connection recovers', async () => {
+    let online = false;
+    const errors: string[] = [];
+    let savedCount = 0;
+    const sentPayloads: Array<Array<{ _id: string; weightKg?: number }>> = [];
+
+    const controller = new WorkoutSaveController<{
+      exercises: Array<{ _id: string; weightKg?: number }>;
+    }>({
+      delayMs: 25,
+      merge: (prev, next) => {
+        const byId = new Map(prev.exercises.map((ex) => [ex._id, ex]));
+        for (const ex of next.exercises) {
+          byId.set(ex._id, { ...byId.get(ex._id), ...ex });
+        }
+        return { exercises: Array.from(byId.values()) };
       },
-      onError: () => {
-        errorCount += 1;
+      save: async (_id, updates) => {
+        if (!online) {
+          throw new Error('Network Error');
+        }
+        sentPayloads.push(updates.exercises);
+      },
+      onError: (err) => {
+        errors.push(err instanceof Error ? err.message : 'Unknown error');
+      },
+      onSaved: () => {
+        savedCount += 1;
       },
     });
 
-    controller.schedule('w1', { reps: 10 });
+    controller.schedule('w1', { exercises: [{ _id: 'ex1', weightKg: 60 }] });
+    controller.schedule('w1', { exercises: [{ _id: 'ex2', weightKg: 25 }] });
 
-    await assert.rejects(() => controller.flush('w1'), /Network error/);
-    assert.equal(errorCount, 1);
+    await sleep(60);
+
+    // Offline failure surfaced via onError and unsaved state preserved for retry
+    assert.deepEqual(errors, ['Network Error']);
+    assert.equal(controller.hasFailed('w1'), true);
     assert.equal(controller.hasPending('w1'), true);
+    await assert.rejects(() => controller.flush('w1'), /Network Error/);
+
+    // Connection restored -> retry flush saves both merged exercises
+    online = true;
+    await controller.flush('w1');
+
+    assert.equal(savedCount, 1);
+    assert.equal(controller.hasFailed('w1'), false);
+    assert.equal(controller.hasPending('w1'), false);
+    assert.deepEqual(sentPayloads, [
+      [
+        { _id: 'ex1', weightKg: 60 },
+        { _id: 'ex2', weightKg: 25 },
+      ],
+    ]);
   });
 });

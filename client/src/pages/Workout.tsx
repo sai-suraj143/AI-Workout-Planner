@@ -1,20 +1,63 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { usePlan } from '../services/planService';
 import {
   useActiveWorkout,
   useWorkout,
+  useWorkoutHistory,
   useStartWorkout,
   useUpdateWorkout,
   useCompleteWorkout,
   useAbandonWorkout,
 } from '../services/workoutLogService';
-import type { WorkoutExerciseLog, WorkoutLog } from '../types/workoutLog';
+import type {
+  SkipReason,
+  WorkoutExerciseLog,
+  WorkoutExercisePatch,
+  WorkoutLogUpdatePayload,
+  WorkoutSetLog,
+} from '../types/workoutLog';
+import { ArrowLeftIcon, SpinnerIcon } from '../components/icons';
+import { ExerciseLogger } from '../components/workout/ExerciseLogger';
 import {
   WORKOUT_SAVE_DEBOUNCE_MS,
   WorkoutSaveController,
 } from '../utils/workoutSaveController';
-import { ArrowLeftIcon, CheckIcon, SpinnerIcon } from '../components/icons';
+import {
+  countCompletedSets,
+  findPreviousExerciseLog,
+  getDisplaySets,
+} from '../utils/workoutSetHelpers';
+
+const toExercisePatch = (exercise: WorkoutExerciseLog): WorkoutExercisePatch => ({
+  _id: exercise._id,
+  ...(exercise.sets !== undefined ? { sets: exercise.sets } : {}),
+  completed: exercise.completed,
+  skipped: exercise.skipped,
+  ...(exercise.skipReason !== undefined ? { skipReason: exercise.skipReason } : {}),
+  ...(exercise.painReported !== undefined ? { painReported: exercise.painReported } : {}),
+  ...(exercise.notes !== undefined ? { notes: exercise.notes } : {}),
+});
+
+const mergePayloads = (
+  previous: WorkoutLogUpdatePayload,
+  next: WorkoutLogUpdatePayload,
+): WorkoutLogUpdatePayload => {
+  const byId = new Map<string, WorkoutExercisePatch>();
+  for (const patch of previous.exercises ?? []) {
+    byId.set(patch._id, patch);
+  }
+  for (const patch of next.exercises ?? []) {
+    const existing = byId.get(patch._id);
+    byId.set(patch._id, existing ? { ...existing, ...patch } : patch);
+  }
+
+  return {
+    ...previous,
+    ...next,
+    ...(byId.size > 0 ? { exercises: Array.from(byId.values()) } : {}),
+  };
+};
 
 const Workout: React.FC = () => {
   const { planId, dayIndex } = useParams<{ planId: string; dayIndex: string }>();
@@ -35,48 +78,61 @@ const Workout: React.FC = () => {
   const [workoutId, setWorkoutId] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [progressError, setProgressError] = useState<string | null>(null);
-  const [activeExerciseIndex, setActiveExerciseIndex] = useState<number | null>(null);
+  const [activeExerciseId, setActiveExerciseId] = useState<string | null>(null);
   const [clockNow, setClockNow] = useState(() => Date.now());
+  const [isFlushing, setIsFlushing] = useState(false);
+
+  const [draftState, setDraftState] = useState<{
+    workoutId: string | null;
+    byId: Record<string, WorkoutExerciseLog>;
+  }>({ workoutId: null, byId: {} });
 
   const currentWorkoutId = workoutId ?? activeWorkout?._id ?? '';
   const { data: workout, isLoading: workoutLoading, error: workoutError } =
     useWorkout(currentWorkoutId);
+  const { data: workoutHistory } = useWorkoutHistory(20, 0);
   const { mutateAsync: startWorkout, isPending: isStarting } = useStartWorkout();
   const { mutateAsync: updateWorkout, isPending: isUpdating } = useUpdateWorkout();
   const { mutateAsync: completeWorkout, isPending: isCompleting } = useCompleteWorkout();
   const { mutateAsync: abandonWorkout, isPending: isAbandoning } = useAbandonWorkout();
 
-  const [entrySetReps, setEntrySetReps] = useState<Record<string, number>>({});
-  const [entrySets, setEntrySets] = useState<Record<number, number>>({});
-  const [entryReps, setEntryReps] = useState<Record<number, number>>({});
-  const [entrySeconds, setEntrySeconds] = useState<Record<number, number>>({});
-  const [entryNotes, setEntryNotes] = useState<Record<number, string>>({});
-  const [isFlushing, setIsFlushing] = useState(false);
-
-  const updateWorkoutRef = useRef(updateWorkout);
-  useEffect(() => {
-    updateWorkoutRef.current = updateWorkout;
-  }, [updateWorkout]);
-
   const [saveController] = useState(
     () =>
-      new WorkoutSaveController<Partial<WorkoutLog>>({
+      new WorkoutSaveController<WorkoutLogUpdatePayload>({
         delayMs: WORKOUT_SAVE_DEBOUNCE_MS,
-        save: (id, updates, options) =>
-          updateWorkoutRef.current({ id, updates, keepalive: options?.keepalive }),
-        onSaved: () => setProgressError(null),
-        onError: () =>
-          setProgressError('Could not save your workout progress. Please try again.'),
+        merge: mergePayloads,
       }),
   );
 
+  const activeDraftById =
+    workout && draftState.workoutId === workout._id ? draftState.byId : {};
+
+  const handleSave = useCallback(
+    (id: string, updates: WorkoutLogUpdatePayload, options?: { keepalive?: boolean }) =>
+      updateWorkout({ id, updates, keepalive: options?.keepalive }),
+    [updateWorkout],
+  );
+
   useEffect(() => {
-    setEntrySetReps({});
-    setEntrySets({});
-    setEntryReps({});
-    setEntrySeconds({});
-    setEntryNotes({});
-  }, [workout?._id]);
+    saveController.setHandlers({
+      save: handleSave,
+      onSaved: (savedId) => {
+        setProgressError(null);
+        if (!saveController.hasPending(savedId) && !saveController.hasFailed(savedId)) {
+          setDraftState((prev) =>
+            prev.workoutId === savedId ? { workoutId: savedId, byId: {} } : prev,
+          );
+        }
+      },
+      onError: (error) => {
+        const detail =
+          error instanceof Error && error.message ? ` (${error.message})` : '';
+        setProgressError(
+          `Could not save your workout progress${detail}. Your edits are kept on this screen — check your connection and retry.`,
+        );
+      },
+    });
+  }, [handleSave, saveController]);
 
   useEffect(() => {
     const activeId = workout?.status === 'in_progress' ? workout._id : null;
@@ -106,34 +162,6 @@ const Workout: React.FC = () => {
     };
   }, [saveController, workout?._id, workout?.status]);
 
-  const withEntries = (
-    list: WorkoutExerciseLog[],
-    overrides?: {
-      index: number;
-      actualSets?: number;
-      actualReps?: number;
-      actualDuration?: number;
-      notes?: string;
-    },
-  ): WorkoutExerciseLog[] =>
-    list.map((ex, idx) => ({
-      ...ex,
-      ...(entrySets[idx] !== undefined ? { actualSets: entrySets[idx] } : {}),
-      ...(entryReps[idx] !== undefined ? { actualReps: entryReps[idx] } : {}),
-      ...(entrySeconds[idx] !== undefined ? { actualDuration: entrySeconds[idx] } : {}),
-      ...(entryNotes[idx] !== undefined ? { notes: entryNotes[idx] } : {}),
-      ...(overrides && overrides.index === idx
-        ? {
-            ...(overrides.actualSets !== undefined ? { actualSets: overrides.actualSets } : {}),
-            ...(overrides.actualReps !== undefined ? { actualReps: overrides.actualReps } : {}),
-            ...(overrides.actualDuration !== undefined
-              ? { actualDuration: overrides.actualDuration }
-              : {}),
-            ...(overrides.notes !== undefined ? { notes: overrides.notes } : {}),
-          }
-        : {}),
-    }));
-
   useEffect(() => {
     if (workout?.status !== 'in_progress') return;
     const interval = window.setInterval(() => setClockNow(Date.now()), 1000);
@@ -151,84 +179,137 @@ const Workout: React.FC = () => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const selectExercise = (index: number) => {
-    setActiveExerciseIndex(index);
-  };
+  const exercises: WorkoutExerciseLog[] = (workout?.exercises ?? []).map(
+    (ex) => activeDraftById[ex._id] ?? ex,
+  );
 
-  const completeExercise = async (exerciseIndex: number) => {
-    if (!workout) return;
+  const updateExerciseDraft = (
+    exerciseId: string,
+    updater: (current: WorkoutExerciseLog) => WorkoutExerciseLog,
+    immediate = false,
+  ): Promise<void> | undefined => {
+    if (!workout) return undefined;
+    const base =
+      activeDraftById[exerciseId] ??
+      workout.exercises.find((ex) => ex._id === exerciseId);
+    if (!base) return undefined;
 
-    const updatedExercises = withEntries([...workout.exercises]);
-    const exercise = updatedExercises[exerciseIndex];
+    const updated = updater(base);
+    setDraftState((prev) => ({
+      workoutId: workout._id,
+      byId: {
+        ...(prev.workoutId === workout._id ? prev.byId : {}),
+        [exerciseId]: updated,
+      },
+    }));
 
-    updatedExercises[exerciseIndex] = {
-      ...exercise,
-      completed: true,
-      skipped: false,
+    const payload: WorkoutLogUpdatePayload = {
+      exercises: [toExercisePatch(updated)],
     };
 
+    if (immediate) {
+      return saveController.saveImmediate(workout._id, payload);
+    }
+    saveController.schedule(workout._id, payload);
+    return undefined;
+  };
+
+  const handleUpdateSets = (exerciseId: string, nextSets: WorkoutSetLog[]) => {
+    updateExerciseDraft(exerciseId, (current) => ({
+      ...current,
+      sets: nextSets,
+      actualSets: countCompletedSets(nextSets),
+    }));
+  };
+
+  const handleChangeSkipReason = (exerciseId: string, reason: SkipReason | undefined) => {
+    updateExerciseDraft(exerciseId, (current) => {
+      const next: WorkoutExerciseLog = { ...current };
+      if (reason === undefined) {
+        delete next.skipReason;
+      } else {
+        next.skipReason = reason;
+      }
+      return next;
+    });
+  };
+
+  const handleTogglePain = (exerciseId: string, painReported: boolean) => {
+    updateExerciseDraft(exerciseId, (current) => ({
+      ...current,
+      painReported,
+    }));
+  };
+
+  const handleChangeNotes = (exerciseId: string, notes: string) => {
+    updateExerciseDraft(exerciseId, (current) => ({
+      ...current,
+      notes,
+    }));
+  };
+
+  const handleCompleteExercise = async (exerciseId: string) => {
     try {
-      await saveController.saveImmediate(workout._id, {
-        exercises: updatedExercises,
-      });
+      await updateExerciseDraft(
+        exerciseId,
+        (current) => ({
+          ...current,
+          completed: true,
+          skipped: false,
+        }),
+        true,
+      );
       setProgressError(null);
     } catch {
-      setProgressError('Could not save this exercise. Please try again.');
+      // Error surfaced via onError with retry option.
     }
   };
 
-  const completeSet = (exerciseIndex: number, setNumber: number, actualReps: number) => {
-    if (!workout) return;
-
-    const nextActualSets = Math.max(
-      entrySets[exerciseIndex] ?? workout.exercises[exerciseIndex]?.actualSets ?? 0,
-      setNumber,
-    );
-    setEntrySets((prev) => ({ ...prev, [exerciseIndex]: nextActualSets }));
-
-    const updatedExercises = withEntries([...workout.exercises], {
-      index: exerciseIndex,
-      actualSets: nextActualSets,
-      actualReps,
-    });
-
-    saveController.schedule(workout._id, {
-      exercises: updatedExercises,
-    });
-  };
-
-  const completeDurationExercise = (exerciseIndex: number, actualDuration: number) => {
-    if (!workout) return;
-
-    const updatedExercises = withEntries([...workout.exercises], {
-      index: exerciseIndex,
-      actualDuration,
-    });
-
-    saveController.schedule(workout._id, {
-      exercises: updatedExercises,
-    });
-  };
-
-  const skipExercise = async (exerciseIndex: number) => {
-    if (!workout) return;
-
-    const updatedExercises = withEntries([...workout.exercises]);
-    const exercise = updatedExercises[exerciseIndex];
-
-    updatedExercises[exerciseIndex] = {
-      ...exercise,
-      completed: false,
-      skipped: true,
-    };
-
+  const handleSkipExercise = async (exerciseId: string) => {
     try {
-      await saveController.saveImmediate(workout._id, {
-        exercises: updatedExercises,
-      });
+      await updateExerciseDraft(
+        exerciseId,
+        (current) => ({
+          ...current,
+          completed: false,
+          skipped: true,
+        }),
+        true,
+      );
       setProgressError(null);
     } catch {
-      setProgressError('Could not save this exercise. Please try again.');
+      // Error surfaced via onError with retry option.
+    }
+  };
+
+  const handleResumeExercise = async (exerciseId: string) => {
+    try {
+      await updateExerciseDraft(
+        exerciseId,
+        (current) => ({
+          ...current,
+          completed: false,
+          skipped: false,
+        }),
+        true,
+      );
+      setActiveExerciseId(exerciseId);
+      setProgressError(null);
+    } catch {
+      // Error surfaced via onError with retry option.
+    }
+  };
+
+  const handleRetrySave = async () => {
+    if (!workout) return;
+    setIsFlushing(true);
+    try {
+      await saveController.flush(workout._id);
+      setProgressError(null);
+    } catch {
+      // Error surfaced via onError.
+    } finally {
+      setIsFlushing(false);
     }
   };
 
@@ -239,7 +320,9 @@ const Workout: React.FC = () => {
     try {
       await saveController.flush(workout._id);
     } catch {
-      setProgressError('Could not save your pending progress before completing. Please try again.');
+      setProgressError(
+        'Could not save your pending progress before completing. Check your connection and retry.',
+      );
       setIsFlushing(false);
       return;
     }
@@ -266,7 +349,9 @@ const Workout: React.FC = () => {
       try {
         await saveController.flush(workout._id);
       } catch {
-        setProgressError('Could not save your pending progress before abandoning. Please try again.');
+        setProgressError(
+          'Could not save your pending progress before abandoning. Check your connection and retry.',
+        );
         setIsFlushing(false);
         return;
       }
@@ -437,7 +522,15 @@ const Workout: React.FC = () => {
 
   /* --------------------------------------------------- active workout log */
   const dayHeading = workout.dayName.charAt(0).toUpperCase() + workout.dayName.slice(1);
-  const completedCount = workout.exercises.filter((ex) => ex.completed).length;
+  const completedCount = exercises.filter((ex) => ex.completed).length;
+  const totalSetsDone = exercises.reduce(
+    (sum, ex) => sum + countCompletedSets(getDisplaySets(ex)),
+    0,
+  );
+  const totalSetsCount = exercises.reduce(
+    (sum, ex) => sum + getDisplaySets(ex).length,
+    0,
+  );
 
   return (
     <div className="af-enter space-y-6">
@@ -472,8 +565,8 @@ const Workout: React.FC = () => {
             </div>
             <p className="mt-1 text-sm text-ink-secondary">{workout.focus}</p>
             <p className="mt-2 font-mono text-xs text-ink-muted af-num">
-              Planned {workout.plannedDuration} min · {completedCount}/{workout.exercises.length}{' '}
-              exercises done
+              Planned {workout.plannedDuration} min · {completedCount}/{exercises.length}{' '}
+              exercises done · {totalSetsDone}/{totalSetsCount} sets done
             </p>
           </div>
 
@@ -486,8 +579,19 @@ const Workout: React.FC = () => {
         </div>
 
         {progressError && (
-          <div role="alert" className="af-alert-error mt-4">
-            {progressError}
+          <div
+            role="alert"
+            className="af-alert-error mt-4 flex flex-wrap items-center justify-between gap-3"
+          >
+            <span>{progressError}</span>
+            <button
+              type="button"
+              onClick={handleRetrySave}
+              disabled={isFlushing || isUpdating}
+              className="af-btn-secondary h-8 shrink-0 px-3 text-xs"
+            >
+              {isFlushing || isUpdating ? 'Retrying…' : 'Retry save'}
+            </button>
           </div>
         )}
       </header>
@@ -496,206 +600,29 @@ const Workout: React.FC = () => {
       <section aria-label="Session exercises" className="space-y-3">
         <h2 className="text-lg font-medium text-ink">Exercises</h2>
 
-        {workout.exercises.length > 0 ? (
+        {exercises.length > 0 ? (
           <div className="space-y-3">
-            {workout.exercises.map((exercise, index) => {
-              const isActive = activeExerciseIndex === index;
-              const isCompleted = exercise.completed;
-              const isSkipped = exercise.skipped;
-              const repSets = exercise.plannedSets ?? 0;
-              const repReps = exercise.plannedReps ?? 0;
-              const durSeconds = exercise.plannedDuration ?? 0;
-
-              return (
-                <div
-                  key={exercise._id}
-                  onClick={() => !isCompleted && !isSkipped && selectExercise(index)}
-                  className={`rounded-2xl border p-5 transition-colors duration-150 ${
-                    isCompleted
-                      ? 'border-positive/25 bg-positive-tint/50'
-                      : isSkipped
-                        ? 'border-caution/25 bg-caution-tint/50'
-                        : isActive
-                          ? 'border-hairline-strong border-l-2 border-l-accent bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.05)]'
-                          : 'cursor-pointer border-hairline bg-surface hover:bg-raised/40'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-base font-medium text-ink">{exercise.exerciseName}</h3>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-ink-secondary af-num">
-                        <span>
-                          Planned:{' '}
-                          {exercise.plannedSets !== undefined && exercise.plannedReps !== undefined
-                            ? `${exercise.plannedSets} × ${exercise.plannedReps} reps`
-                            : exercise.plannedDuration !== undefined
-                              ? `${exercise.plannedDuration}s`
-                              : '—'}
-                        </span>
-                        <span>
-                          Actual:{' '}
-                          {exercise.actualSets !== undefined && exercise.actualReps !== undefined
-                            ? `${exercise.actualSets} × ${exercise.actualReps} reps`
-                            : exercise.actualDuration !== undefined
-                              ? `${exercise.actualDuration}s`
-                              : '—'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      {isCompleted ? (
-                        <span className="af-status-positive">
-                          <CheckIcon className="h-3.5 w-3.5" />
-                          Completed
-                        </span>
-                      ) : isSkipped ? (
-                        <span className="af-status-caution">Skipped</span>
-                      ) : isActive ? (
-                        <span className="af-status-accent">Logging</span>
-                      ) : (
-                        <span className="af-meta">Tap to log</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Exercise Input Controls */}
-                  {isActive && !isCompleted && !isSkipped && (
-                    <div
-                      className="mt-4 rounded-xl border border-hairline bg-canvas p-4"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h4 className="text-sm font-medium text-ink">Log performance</h4>
-                        <p className="text-xs text-ink-muted">Saves automatically as you enter</p>
-                      </div>
-
-                      {exercise.plannedSets !== undefined && exercise.plannedReps !== undefined && (
-                        <div className="mt-4 space-y-2">
-                          <p className="text-xs font-medium text-ink-secondary">Sets</p>
-                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                            {Array.from({ length: repSets }, (_, i) => i + 1).map((setNum) => (
-                              <div key={setNum}>
-                                <label
-                                  htmlFor={`set-${index}-${setNum}`}
-                                  className="mb-1 block font-mono text-xs text-ink-muted"
-                                >
-                                  Set {setNum}
-                                </label>
-                                <input
-                                  id={`set-${index}-${setNum}`}
-                                  type="number"
-                                  min={0}
-                                  max={repReps * 2}
-                                  value={
-                                    entrySetReps[`${index}:${setNum}`] !== undefined
-                                      ? entrySetReps[`${index}:${setNum}`]
-                                      : exercise.actualSets && exercise.actualSets >= setNum
-                                        ? exercise.actualReps || 0
-                                        : 0
-                                  }
-                                  onChange={(e) => {
-                                    const value = parseInt(e.target.value) || 0;
-                                    setEntrySetReps((prev) => ({
-                                      ...prev,
-                                      [`${index}:${setNum}`]: value,
-                                    }));
-                                    setEntryReps((prev) => ({ ...prev, [index]: value }));
-                                    completeSet(index, setNum, value);
-                                  }}
-                                  className="af-input text-center font-mono af-num"
-                                  placeholder="Reps"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {exercise.plannedDuration !== undefined && (
-                        <div className="mt-4 space-y-2">
-                          <label
-                            htmlFor={`dur-${index}`}
-                            className="block text-xs font-medium text-ink-secondary"
-                          >
-                            Duration (seconds)
-                          </label>
-                          <input
-                            id={`dur-${index}`}
-                            type="number"
-                            min={0}
-                            max={durSeconds * 2}
-                            value={
-                              entrySeconds[index] !== undefined
-                                ? entrySeconds[index]
-                                : exercise.actualDuration || 0
-                            }
-                            onChange={(e) => {
-                              const value = parseInt(e.target.value) || 0;
-                              setEntrySeconds((prev) => ({ ...prev, [index]: value }));
-                              completeDurationExercise(index, value);
-                            }}
-                            className="af-input max-w-xs font-mono af-num"
-                            placeholder="Seconds"
-                          />
-                        </div>
-                      )}
-
-                      <div className="mt-4">
-                        <label
-                          htmlFor={`notes-${index}`}
-                          className="mb-1.5 block text-xs font-medium text-ink-secondary"
-                        >
-                          Notes (optional)
-                        </label>
-                        <textarea
-                          id={`notes-${index}`}
-                          value={
-                            entryNotes[index] !== undefined
-                              ? entryNotes[index]
-                              : exercise.notes || ''
-                          }
-                          onChange={(e) => {
-                            if (!workout) return;
-                            const value = e.target.value;
-                            setEntryNotes((prev) => ({ ...prev, [index]: value }));
-                            const updatedExercises = withEntries([...workout.exercises], {
-                              index,
-                              notes: value,
-                            });
-                            saveController.schedule(workout._id, {
-                              exercises: updatedExercises,
-                            });
-                          }}
-                          className="af-input"
-                          rows={2}
-                          placeholder="Notes about this exercise"
-                        />
-                      </div>
-
-                      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <button
-                          type="button"
-                          onClick={() => completeExercise(index)}
-                          disabled={isUpdating}
-                          className="af-btn-primary"
-                        >
-                          {isUpdating ? 'Saving…' : 'Mark exercise done'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => skipExercise(index)}
-                          disabled={isUpdating}
-                          className="af-btn-secondary"
-                        >
-                          Skip exercise
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {exercises.map((exercise) => (
+              <ExerciseLogger
+                key={exercise._id}
+                exercise={exercise}
+                previousExercise={findPreviousExerciseLog(
+                  workoutHistory,
+                  workout._id,
+                  exercise,
+                )}
+                isActive={activeExerciseId === exercise._id}
+                isSaving={isUpdating || isFlushing}
+                onSelect={() => setActiveExerciseId(exercise._id)}
+                onUpdateSets={handleUpdateSets}
+                onChangeSkipReason={handleChangeSkipReason}
+                onTogglePain={handleTogglePain}
+                onChangeNotes={handleChangeNotes}
+                onCompleteExercise={handleCompleteExercise}
+                onSkipExercise={handleSkipExercise}
+                onResumeExercise={handleResumeExercise}
+              />
+            ))}
           </div>
         ) : (
           <div className="af-panel text-center text-sm text-ink-secondary">

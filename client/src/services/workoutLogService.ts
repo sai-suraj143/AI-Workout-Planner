@@ -1,15 +1,40 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { WorkoutLog } from '../types/workoutLog';
+import { isAxiosError } from 'axios';
+import apiClient from '../api/client';
+import type { WorkoutLog, WorkoutLogUpdatePayload } from '../types/workoutLog';
+import { mergeWorkoutUpdates } from '../utils/workoutSetHelpers';
 import { useAuth } from './authService';
 
-const apiBaseUrl = import.meta.env.VITE_API_URL;
-if (!apiBaseUrl) {
-  throw new Error('VITE_API_URL is not configured. Set it in the client environment before running the app.');
+interface WorkoutEnvelope {
+  success: boolean;
+  workoutLog: WorkoutLog;
 }
 
-// API base URL — must match the axios base used by api/client.ts so auth calls
-// and workout calls always talk to the same backend.
-const API_BASE = apiBaseUrl;
+interface ActiveWorkoutEnvelope {
+  success: boolean;
+  workoutLog: WorkoutLog | null;
+}
+
+interface WorkoutHistoryEnvelope {
+  success: boolean;
+  workoutLogs: WorkoutLog[];
+}
+
+const extractErrorMessage = (error: unknown, fallback: string): string => {
+  if (isAxiosError(error)) {
+    const data = error.response?.data as { message?: unknown } | undefined;
+    if (typeof data?.message === 'string' && data.message.trim().length > 0) {
+      return data.message;
+    }
+    if (error.message) {
+      return error.message;
+    }
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return fallback;
+};
 
 /**
  * Start a workout session from a specific plan/day
@@ -19,26 +44,21 @@ export const useStartWorkout = () => {
 
   return useMutation({
     mutationFn: async ({ planId, dayIndex }: { planId: string; dayIndex: number }) => {
-      const response = await fetch(`${API_BASE}/workouts/start`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ planId, dayIndex }),
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to start workout');
+      try {
+        const response = await apiClient.post<WorkoutEnvelope>('/workouts/start', {
+          planId,
+          dayIndex,
+        });
+        return response.data.workoutLog;
+      } catch (error) {
+        throw new Error(extractErrorMessage(error, 'Failed to start workout'));
       }
-
-      const data = await response.json();
-      return data.workoutLog;
     },
     onSuccess: (data) => {
       queryClient.setQueryData(['activeWorkout', data.planId, data.dayIndex], data);
-      void queryClient.invalidateQueries({ queryKey: ['activeWorkout', data.planId, data.dayIndex] });
+      void queryClient.invalidateQueries({
+        queryKey: ['activeWorkout', data.planId, data.dayIndex],
+      });
       void queryClient.invalidateQueries({ queryKey: ['workoutHistory'] });
     },
   });
@@ -53,14 +73,14 @@ export const useActiveWorkout = (planId: string, dayIndex: number) => {
     queryFn: async () => {
       if (!user) throw new Error('Not authenticated');
 
-      const response = await fetch(`${API_BASE}/workouts/active/${planId}/${dayIndex}`, {
-        credentials: 'include',
-      });
-
-      if (!response.ok) throw new Error('Failed to find active workout');
-
-      const data = await response.json();
-      return data.workoutLog ?? null;
+      try {
+        const response = await apiClient.get<ActiveWorkoutEnvelope>(
+          `/workouts/active/${planId}/${dayIndex}`,
+        );
+        return response.data.workoutLog ?? null;
+      } catch (error) {
+        throw new Error(extractErrorMessage(error, 'Failed to find active workout'));
+      }
     },
     enabled: !!user && !!planId && dayIndex >= 0 && dayIndex <= 6,
   });
@@ -76,35 +96,27 @@ export const useWorkout = (id: string) => {
     queryKey: ['workout', id],
     queryFn: async () => {
       if (!user) throw new Error('Not authenticated');
-      
-      const response = await fetch(`${API_BASE}/workouts/${id}`, {
-        credentials: 'include',
-      });
 
-      if (!response.ok) {
-        if (response.status === 404) throw new Error('Workout not found');
-        throw new Error('Failed to fetch workout');
+      try {
+        const response = await apiClient.get<WorkoutEnvelope>(`/workouts/${id}`);
+        return response.data.workoutLog;
+      } catch (error) {
+        if (isAxiosError(error) && error.response?.status === 404) {
+          throw new Error('Workout not found');
+        }
+        throw new Error(extractErrorMessage(error, 'Failed to fetch workout'));
       }
-
-      const data = await response.json();
-      return data.workoutLog;
     },
     enabled: !!user && !!id,
   });
 };
 
 /**
- * Update an in-progress workout.
- *
- * The workout page saves on every keystroke (reps, notes), so two guards are
- * needed to stop typed values from being lost:
- *  - the query cache is updated optimistically before the request; otherwise
- *    the controlled inputs snap back to the previous server value while the
- *    save is in flight and characters get eaten mid-typing;
- *  - PUTs for the same log are serialized, otherwise out-of-order responses
- *    can leave MongoDB holding a stale value.
+ * Update an in-progress workout with optimistic cache updates and serialized
+ * per-workout PUT requests via `apiClient`.
  */
 const updateQueues = new Map<string, Promise<unknown>>();
+const pendingQueueCounts = new Map<string, number>();
 
 export const useUpdateWorkout = () => {
   const queryClient = useQueryClient();
@@ -116,50 +128,65 @@ export const useUpdateWorkout = () => {
       keepalive,
     }: {
       id: string;
-      updates: Partial<WorkoutLog>;
+      updates: WorkoutLogUpdatePayload;
       keepalive?: boolean;
     }) => {
       const send = async (): Promise<WorkoutLog> => {
-        const response = await fetch(`${API_BASE}/workouts/${id}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(updates),
-          credentials: 'include',
-          ...(keepalive ? { keepalive: true } : {}),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.message || 'Failed to update workout');
+        try {
+          const response = await apiClient.put<WorkoutEnvelope>(
+            `/workouts/${id}`,
+            updates,
+            keepalive
+              ? {
+                  adapter: 'fetch',
+                  fetchOptions: { keepalive: true },
+                }
+              : undefined,
+          );
+          return response.data.workoutLog;
+        } catch (error) {
+          throw new Error(extractErrorMessage(error, 'Failed to update workout'));
         }
-
-        const data = await response.json();
-        return data.workoutLog;
       };
 
+      pendingQueueCounts.set(id, (pendingQueueCounts.get(id) ?? 0) + 1);
       const previous = updateQueues.get(id) ?? Promise.resolve();
-      const next = previous.then(send, send);
-      // Swallow failures in the queue itself so one failed save cannot block
-      // the saves queued behind it.
-      updateQueues.set(id, next.then(() => undefined, () => undefined));
+      const next = previous.then(send, send).finally(() => {
+        const remaining = (pendingQueueCounts.get(id) ?? 1) - 1;
+        if (remaining <= 0) {
+          pendingQueueCounts.delete(id);
+        } else {
+          pendingQueueCounts.set(id, remaining);
+        }
+      });
+      // Swallow failures in the queue chain so one failed save cannot block later saves.
+      updateQueues.set(
+        id,
+        next.then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
       return next;
     },
     onMutate: async ({ id, updates }) => {
       await queryClient.cancelQueries({ queryKey: ['workout', id] });
 
-      const previousWorkout = queryClient.getQueryData(['workout', id]);
-      queryClient.setQueryData(['workout', id], (old) => (old ? { ...old, ...updates } : old));
+      const previousWorkout = queryClient.getQueryData<WorkoutLog>(['workout', id]);
+      queryClient.setQueryData<WorkoutLog>(['workout', id], (old) =>
+        old ? mergeWorkoutUpdates(old, updates) : old,
+      );
 
       const activeKeys = queryClient
         .getQueryCache()
         .findAll({ queryKey: ['activeWorkout'] })
         .filter((q) => (q.state.data as WorkoutLog | null)?._id === id)
         .map((q) => q.queryKey as readonly ['activeWorkout', string, number]);
-      const previousActive = activeKeys.map((key) => queryClient.getQueryData(key));
+      const previousActive = activeKeys.map((key) => queryClient.getQueryData<WorkoutLog | null>(key));
       for (const key of activeKeys) {
-        queryClient.setQueryData(key, (old) => (old ? { ...old, ...updates } : old));
+        queryClient.setQueryData<WorkoutLog | null>(key, (old) =>
+          old ? mergeWorkoutUpdates(old, updates) : old,
+        );
       }
 
       return { previousWorkout, activeKeys, previousActive };
@@ -171,11 +198,14 @@ export const useUpdateWorkout = () => {
         queryClient.setQueryData(key, context.previousActive[i]),
       );
     },
-    onSuccess: () => {
-      // The optimistic cache already holds exactly what the user typed and the
-      // writes are serialized, so overwriting or refetching here would only
-      // risk snapping the inputs back to an older value mid-typing. Other
-      // views that read the log refetch on mount instead.
+    onSuccess: (updatedWorkout, { id }) => {
+      if ((pendingQueueCounts.get(id) ?? 0) === 0) {
+        queryClient.setQueryData(['workout', id], updatedWorkout);
+        queryClient.setQueryData(
+          ['activeWorkout', updatedWorkout.planId, updatedWorkout.dayIndex],
+          updatedWorkout,
+        );
+      }
       void queryClient.invalidateQueries({ queryKey: ['workoutHistory'] });
     },
   });
@@ -189,24 +219,20 @@ export const useCompleteWorkout = () => {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      const response = await fetch(`${API_BASE}/workouts/${id}/complete`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to complete workout');
+      try {
+        const response = await apiClient.post<WorkoutEnvelope>(`/workouts/${id}/complete`);
+        return response.data.workoutLog;
+      } catch (error) {
+        throw new Error(extractErrorMessage(error, 'Failed to complete workout'));
       }
-
-      const data = await response.json();
-      return data.workoutLog;
     },
     onSuccess: (data, variables) => {
       queryClient.setQueryData(['workout', variables], data);
       queryClient.setQueryData(['activeWorkout', data.planId, data.dayIndex], null);
       void queryClient.invalidateQueries({ queryKey: ['workout', variables] });
-      void queryClient.invalidateQueries({ queryKey: ['activeWorkout', data.planId, data.dayIndex] });
+      void queryClient.invalidateQueries({
+        queryKey: ['activeWorkout', data.planId, data.dayIndex],
+      });
       void queryClient.invalidateQueries({ queryKey: ['workoutHistory'] });
     },
   });
@@ -220,24 +246,20 @@ export const useAbandonWorkout = () => {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      const response = await fetch(`${API_BASE}/workouts/${id}/abandon`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to abandon workout');
+      try {
+        const response = await apiClient.post<WorkoutEnvelope>(`/workouts/${id}/abandon`);
+        return response.data.workoutLog;
+      } catch (error) {
+        throw new Error(extractErrorMessage(error, 'Failed to abandon workout'));
       }
-
-      const data = await response.json();
-      return data.workoutLog;
     },
     onSuccess: (data, variables) => {
       queryClient.setQueryData(['workout', variables], data);
       queryClient.setQueryData(['activeWorkout', data.planId, data.dayIndex], null);
       void queryClient.invalidateQueries({ queryKey: ['workout', variables] });
-      void queryClient.invalidateQueries({ queryKey: ['activeWorkout', data.planId, data.dayIndex] });
+      void queryClient.invalidateQueries({
+        queryKey: ['activeWorkout', data.planId, data.dayIndex],
+      });
       void queryClient.invalidateQueries({ queryKey: ['workoutHistory'] });
     },
   });
@@ -253,20 +275,15 @@ export const useWorkoutHistory = (limit: number = 20, offset: number = 0) => {
     queryKey: ['workoutHistory', limit, offset],
     queryFn: async () => {
       if (!user) throw new Error('Not authenticated');
-      
-      const response = await fetch(
-        `${API_BASE}/workouts?limit=${limit}&offset=${offset}`,
-        {
-          credentials: 'include',
-        }
-      );
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch workout history');
+      try {
+        const response = await apiClient.get<WorkoutHistoryEnvelope>(
+          `/workouts?limit=${limit}&offset=${offset}`,
+        );
+        return response.data.workoutLogs;
+      } catch (error) {
+        throw new Error(extractErrorMessage(error, 'Failed to fetch workout history'));
       }
-
-      const data = await response.json();
-      return data.workoutLogs;
     },
     enabled: !!user,
   });

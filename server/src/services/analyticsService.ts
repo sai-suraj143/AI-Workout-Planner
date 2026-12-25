@@ -190,6 +190,17 @@ export async function getSummary(
     { $match: { userId: objectId, status: 'completed', 'exercises': { $exists: true, $ne: [] } } },
     { $unwind: '$exercises' },
     {
+      $addFields: {
+        _completedSets: {
+          $filter: {
+            input: { $ifNull: ['$exercises.sets', []] },
+            as: 'set',
+            cond: { $eq: ['$$set.completed', true] },
+          },
+        },
+      },
+    },
+    {
       $group: {
         _id: {
           exerciseName: '$exercises.exerciseName',
@@ -197,8 +208,26 @@ export async function getSummary(
         },
         plannedSets: { $max: '$exercises.plannedSets' },
         plannedReps: { $max: '$exercises.plannedReps' },
-        actualSets: { $max: '$exercises.actualSets' },
-        actualReps: { $max: '$exercises.actualReps' },
+        actualSets: {
+          $max: {
+            $ifNull: ['$exercises.actualSets', { $size: '$_completedSets' }],
+          },
+        },
+        actualReps: {
+          $max: {
+            $ifNull: [
+              '$exercises.actualReps',
+              {
+                $let: {
+                  vars: {
+                    lastSet: { $arrayElemAt: ['$_completedSets', -1] },
+                  },
+                  in: { $ifNull: ['$$lastSet.actualReps', 0] },
+                },
+              },
+            ],
+          },
+        },
       },
     },
     { $sort: { '_id.date': 1, '_id.exerciseName': 1 } },
