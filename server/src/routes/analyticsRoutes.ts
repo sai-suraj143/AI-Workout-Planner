@@ -1,45 +1,57 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/authMiddleware';
-import { getSummary, mapRangeToCutoff } from '../services/analyticsService';
-import { AnalyticsServiceError } from '../services/analyticsService';
+import {
+  AnalyticsServiceError,
+  getSummary,
+  isValidTimeZone,
+  mapRangeToCutoff,
+} from '../services/analyticsService';
 
 const router = Router();
 
 router.use(requireAuth);
 
 /**
- * GET /api/analytics?range=7d|30d|90d
+ * GET /api/analytics?range=7d|30d|90d&tz=Asia/Kolkata
  *
- * Requires authentication. The authenticated userId is scoped;
- * no query param userId is accepted (derived from session only).
- * Range must be a positive number followed by d/w/m (e.g. 7d, 30d, 90m).
- * Invalid ranges receive 400 with Zod error details.
+ * Requires authentication. All queries are scoped to req.user._id.
+ * Range must be a positive number followed by d/w/m (e.g. 7d, 30d, 90d).
+ * Optional tz must be a valid IANA time zone (defaults to UTC).
  */
 const rangeQuerySchema = z.object({
-  range: z.string().regex(/^\d+[dDwWmM]$/, 'Range must be a positive number followed by d/w/m (e.g. 7d, 30d, 90m).'),
+  range: z
+    .string()
+    .regex(/^[1-9]\d*[dDwWmM]$/, 'Range must be a positive number followed by d/w/m (e.g. 7d, 30d, 90d).'),
+  tz: z
+    .string()
+    .trim()
+    .optional()
+    .refine((value) => value === undefined || isValidTimeZone(value), {
+      message: 'tz must be a valid IANA time zone',
+    }),
 });
 
-router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/', async (req: Request, res: Response, _next: NextFunction) => {
   try {
-    // Validate range query param with Zod
     const parsed = rangeQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       return res.status(400).json({
         success: false,
         message: 'Invalid query parameters',
-        errors: parsed.error.format(),
+        errors: parsed.error.issues,
       });
     }
 
-    const range = parsed.data.range;
+    const userId = req.user?._id.toString();
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Not authenticated' });
+    }
 
-    // All queries are scoped to the authenticated user — req.user is set by requireAuth
-    const userId = (req.user as any)._id.toString();
-
-    const cutoff = mapRangeToCutoff(range);
-
-    const summary = await getSummary(userId, range, cutoff);
+    const { range } = parsed.data;
+    const timeZone = parsed.data.tz ?? 'UTC';
+    const cutoff = mapRangeToCutoff(range, timeZone);
+    const summary = await getSummary(userId, range, cutoff, timeZone);
 
     return res.json({
       success: true,

@@ -30,6 +30,9 @@ const EMPTY_ANALYTICS: AnalyticsSummary = {
   plannedVsActual: [],
   completion: { completed: 0, abandoned: 0 },
   exercisePerformance: [],
+  strengthTrends: [],
+  weeklySetsPerMuscle: [],
+  plateauFlags: [],
   recentActivity: [],
   streaks: { currentStreak: 0, longestStreak: 0 },
 };
@@ -471,6 +474,118 @@ const Analytics: React.FC = () => {
                 </div>
               ) : (
                 <p className="text-sm text-ink-muted">No exercise performance data yet.</p>
+              )}
+            </div>
+          </section>
+
+          {/* Estimated strength trends & weekly sets per muscle */}
+          <section className="grid gap-6 lg:grid-cols-2">
+            <div className="af-panel">
+              <div className="mb-4">
+                <h2 className="text-base font-medium text-ink">Estimated strength trend</h2>
+                <p className="mt-0.5 text-sm text-ink-secondary">
+                  Epley 1RM estimate from completed sets of 1–10 reps (for trends only)
+                </p>
+              </div>
+
+              {Array.isArray(data.plateauFlags) && data.plateauFlags.length > 0 && (
+                <div className="mb-4 space-y-2 rounded-xl border border-caution/25 bg-caution-tint/60 p-3 text-xs text-ink">
+                  <p className="font-medium text-caution">Plateau flags</p>
+                  <ul className="space-y-1">
+                    {data.plateauFlags.map((flag) => (
+                      <li key={flag.groupKey}>
+                        <span className="font-medium">{flag.exerciseName}:</span> {flag.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {Array.isArray(data.strengthTrends) && data.strengthTrends.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-hairline text-xs text-ink-muted">
+                        <th className="pb-2.5 pr-4 font-medium">Exercise</th>
+                        <th className="pb-2.5 pr-4 font-medium">Est. 1RM</th>
+                        <th className="pb-2.5 pr-4 font-medium">Sessions</th>
+                        <th className="pb-2.5 font-medium text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-hairline">
+                      {data.strengthTrends.slice(0, 8).map((trend) => (
+                        <tr key={trend.groupKey}>
+                          <td className="py-2.5 pr-4 font-medium text-ink">
+                            {trend.exerciseName}
+                          </td>
+                          <td className="py-2.5 pr-4 font-mono text-xs text-ink af-num">
+                            {trend.latestOneRepMaxKg} kg
+                          </td>
+                          <td className="py-2.5 pr-4 font-mono text-xs text-ink-secondary af-num">
+                            {trend.points.length}
+                          </td>
+                          <td className="py-2.5 text-right">
+                            {trend.plateau.isPlateau ? (
+                              <span className="af-status-caution">Plateau</span>
+                            ) : trend.plateau.weeklyGainPercent !== null ? (
+                              <span className="af-status-positive af-num">
+                                +{trend.plateau.weeklyGainPercent}%/wk
+                              </span>
+                            ) : (
+                              <span className="af-status-neutral">Tracking</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm text-ink-muted">
+                  Log weighted sets of 1–10 reps to see estimated strength trends.
+                </p>
+              )}
+            </div>
+
+            <div className="af-panel">
+              <div className="mb-4">
+                <h2 className="text-base font-medium text-ink">Weekly sets per muscle</h2>
+                <p className="mt-0.5 text-sm text-ink-secondary">
+                  Completed working sets grouped by week and primary muscle
+                </p>
+              </div>
+
+              {Array.isArray(data.weeklySetsPerMuscle) && data.weeklySetsPerMuscle.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-hairline text-xs text-ink-muted">
+                        <th className="pb-2.5 pr-4 font-medium">Week of</th>
+                        <th className="pb-2.5 pr-4 font-medium">Muscle</th>
+                        <th className="pb-2.5 font-medium text-right">Sets</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-hairline">
+                      {data.weeklySetsPerMuscle.slice(-12).map((row) => (
+                        <tr key={`${row.weekStart}-${row.muscle}`}>
+                          <td className="py-2.5 pr-4 font-mono text-xs text-ink-muted af-num">
+                            {formatShortDate(row.weekStart)}
+                          </td>
+                          <td className="py-2.5 pr-4 capitalize text-ink">
+                            {row.muscle}
+                          </td>
+                          <td className="py-2.5 text-right font-mono text-xs font-medium text-ink af-num">
+                            {row.sets}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm text-ink-muted">
+                  No muscle volume recorded for exercises in the catalog during this period.
+                </p>
               )}
             </div>
           </section>

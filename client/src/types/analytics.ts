@@ -17,12 +17,53 @@ export interface CompletionBreakdown {
 }
 
 export interface ExercisePerformanceEntry {
+  exerciseKey?: string;
+  groupKey?: string;
   exerciseName: string;
   date?: string;
   plannedSets: number;
   plannedReps: number;
   actualSets: number;
   actualReps: number;
+}
+
+export interface StrengthTrendPoint {
+  date: string;
+  estimatedOneRepMaxKg: number;
+}
+
+export interface StrengthTrendEntry {
+  exerciseKey?: string;
+  groupKey: string;
+  exerciseName: string;
+  points: StrengthTrendPoint[];
+  latestOneRepMaxKg: number;
+  isEstimate: true;
+  plateau: {
+    isPlateau: boolean;
+    sessionCount: number;
+    spanDays: number;
+    weeklyGainPercent: number | null;
+    startOneRepMaxKg: number | null;
+    endOneRepMaxKg: number | null;
+    reason: string;
+  };
+}
+
+export interface WeeklyMuscleSetsEntry {
+  weekStart: string;
+  muscle: string;
+  sets: number;
+}
+
+export interface PlateauFlagEntry {
+  exerciseKey?: string;
+  groupKey: string;
+  exerciseName: string;
+  reason: string;
+  sessionCount: number;
+  spanDays: number;
+  weeklyGainPercent: number | null;
 }
 
 export interface RecentActivityEntry {
@@ -43,6 +84,9 @@ export interface StreakSummary {
 }
 
 export interface AnalyticsSummary {
+  range?: string;
+  timeZone?: string;
+  cutoff?: string;
   totalWorkouts: number;
   completedWorkouts: number;
   abandonedWorkouts: number;
@@ -55,6 +99,9 @@ export interface AnalyticsSummary {
   plannedVsActual: PlannedVsActualEntry[];
   completion: CompletionBreakdown;
   exercisePerformance: ExercisePerformanceEntry[];
+  strengthTrends?: StrengthTrendEntry[];
+  weeklySetsPerMuscle?: WeeklyMuscleSetsEntry[];
+  plateauFlags?: PlateauFlagEntry[];
   recentActivity: RecentActivityEntry[];
   streaks?: StreakSummary;
 }

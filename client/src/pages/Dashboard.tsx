@@ -211,6 +211,9 @@ const Dashboard = () => {
               </p>
               <p className="mt-1 font-mono text-xs text-ink-muted af-num">
                 Best {analyticsSnapshot?.streaks?.longestStreak ?? 0}d
+                {(analyticsSnapshot?.plateauFlags?.length ?? 0) > 0
+                  ? ` · ${analyticsSnapshot?.plateauFlags?.length} plateau`
+                  : ''}
               </p>
             </div>
             <div className="af-card">

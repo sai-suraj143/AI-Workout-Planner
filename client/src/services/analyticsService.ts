@@ -4,9 +4,20 @@ import apiClient from '../api/client';
 import type { AnalyticsRange, AnalyticsResponse } from '../types/analytics';
 import { useAuth } from './authService';
 
-export const fetchAnalyticsAPI = async (range: AnalyticsRange): Promise<AnalyticsResponse['analytics']> => {
+const getBrowserTimeZone = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+};
+
+export const fetchAnalyticsAPI = async (
+  range: AnalyticsRange,
+  tz: string = getBrowserTimeZone(),
+): Promise<AnalyticsResponse['analytics']> => {
   const response = await apiClient.get<AnalyticsResponse>('/analytics', {
-    params: { range },
+    params: { range, tz },
   });
 
   return response.data.analytics;
@@ -28,10 +39,11 @@ export const analyticsErrorMessage = (error: unknown, fallback: string): string 
 
 export const useAnalytics = (range: AnalyticsRange = '7d') => {
   const { user } = useAuth();
+  const tz = getBrowserTimeZone();
 
   return useQuery({
-    queryKey: ['analytics', range],
-    queryFn: () => fetchAnalyticsAPI(range),
+    queryKey: ['analytics', range, tz],
+    queryFn: () => fetchAnalyticsAPI(range, tz),
     enabled: !!user,
     staleTime: 60_000,
   });
