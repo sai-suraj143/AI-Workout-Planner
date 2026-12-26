@@ -6,6 +6,7 @@ import {
   WORKOUT_LOG_SCHEMA_VERSION,
 } from '../models/WorkoutLog';
 import { WorkoutPlan } from '../models/WorkoutPlan';
+import { coachingService } from './coaching/coaching.service';
 import type { UpdateWorkoutValues } from '../validators/workoutLogValidators';
 
 export class WorkoutLogServiceError extends Error {
@@ -323,6 +324,10 @@ export class WorkoutLogService {
       );
     }
 
+    await coachingService.linkOutcomesForWorkoutLog(userId, completedWorkout).catch((err) => {
+      console.error('[coaching] failed to link completed workout outcomes:', err);
+    });
+
     return completedWorkout;
   }
 
@@ -355,6 +360,10 @@ export class WorkoutLogService {
         'invalid_workout_status'
       );
     }
+
+    await coachingService.linkOutcomesForWorkoutLog(userId, abandonedWorkout).catch((err) => {
+      console.error('[coaching] failed to link abandoned workout outcomes:', err);
+    });
 
     return abandonedWorkout;
   }

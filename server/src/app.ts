@@ -10,6 +10,7 @@ import adaptationRoutes from './routes/adaptationRoutes';
 import workoutLogRoutes from './routes/workoutLogRoutes';
 import analyticsRoutes from './routes/analyticsRoutes';
 import exerciseRoutes from './routes/exerciseRoutes';
+import coachingRoutes from './routes/coachingRoutes';
 
 const clientOrigins = (process.env.CLIENT_URL ?? 'http://localhost:5173')
   .split(',')
@@ -58,6 +59,7 @@ app.use('/api/adaptation', adaptationRoutes);
 app.use('/api/workouts', workoutLogRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/exercises', exerciseRoutes);
+app.use('/api/coaching', coachingRoutes);
 
 // Health check route
 app.get('/api/health', (_req: Request, res: Response) => {

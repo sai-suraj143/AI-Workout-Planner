@@ -6,6 +6,8 @@ import {
   type WorkoutExerciseLog,
   type WorkoutSetLog,
 } from '../../types/workoutLog';
+import type { CoachingRecommendation } from '../../types/coaching';
+import { formatCoachingTargetLabel } from '../../services/coachingService';
 import {
   countCompletedSets,
   getDisplaySets,
@@ -16,6 +18,7 @@ import { SetRow, type SetRowConfirmValues } from './SetRow';
 interface ExerciseLoggerProps {
   exercise: WorkoutExerciseLog;
   previousExercise?: WorkoutExerciseLog;
+  recommendation?: CoachingRecommendation;
   isActive: boolean;
   isSaving?: boolean;
   onSelect: () => void;
@@ -31,6 +34,7 @@ interface ExerciseLoggerProps {
 export const ExerciseLogger: React.FC<ExerciseLoggerProps> = ({
   exercise,
   previousExercise,
+  recommendation,
   isActive,
   isSaving = false,
   onSelect,
@@ -173,6 +177,32 @@ export const ExerciseLogger: React.FC<ExerciseLoggerProps> = ({
           )}
         </div>
       </div>
+
+      {recommendation && (
+        <div
+          className={`mt-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+            recommendation.action === 'pain_stop'
+              ? 'border-negative/25 bg-negative-tint text-negative'
+              : recommendation.action === 'increase_load'
+                ? 'border-positive/25 bg-positive-tint/60 text-ink'
+                : recommendation.action === 'reduce_load'
+                  ? 'border-caution/25 bg-caution-tint/60 text-ink'
+                  : 'border-hairline bg-canvas text-ink-secondary'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono font-medium af-num">
+              {formatCoachingTargetLabel(recommendation)}
+            </span>
+            {recommendation.estimatedOneRepMaxKg !== undefined && (
+              <span className="af-meta af-num">
+                Est. 1RM: {recommendation.estimatedOneRepMaxKg} kg (trend estimate)
+              </span>
+            )}
+          </div>
+          <p className="mt-1 leading-relaxed">{recommendation.reason}</p>
+        </div>
+      )}
 
       {isActive && !isCompleted && !isSkipped && (
         <div

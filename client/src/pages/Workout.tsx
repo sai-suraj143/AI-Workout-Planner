@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { usePlan } from '../services/planService';
 import {
+  useNextTargets,
+  findCoachingRecommendation,
+  formatCoachingTargetLabel,
+} from '../services/coachingService';
+import {
   useActiveWorkout,
   useWorkout,
   useWorkoutHistory,
@@ -91,6 +96,7 @@ const Workout: React.FC = () => {
   const { data: workout, isLoading: workoutLoading, error: workoutError } =
     useWorkout(currentWorkoutId);
   const { data: workoutHistory } = useWorkoutHistory(20, 0);
+  const { data: nextTargets } = useNextTargets(planId, parsedDayIndex);
   const { mutateAsync: startWorkout, isPending: isStarting } = useStartWorkout();
   const { mutateAsync: updateWorkout, isPending: isUpdating } = useUpdateWorkout();
   const { mutateAsync: completeWorkout, isPending: isCompleting } = useCompleteWorkout();
@@ -457,24 +463,35 @@ const Workout: React.FC = () => {
               </div>
 
               <ul className="mt-6 space-y-3">
-                {plannedDay.exercises.map((exercise, index) => (
-                  <li
-                    key={`${exercise.name}-${index}`}
-                    className="rounded-xl border border-hairline bg-canvas p-4"
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium text-ink">{exercise.name}</p>
-                      <p className="font-mono text-xs font-medium text-accent-ink af-num">
-                        {exercise.sets !== undefined && exercise.reps !== undefined
-                          ? `${exercise.sets} × ${exercise.reps} reps`
-                          : exercise.durationSeconds !== undefined
-                            ? `${exercise.durationSeconds}s`
-                            : 'See instructions'}
-                      </p>
-                    </div>
-                    <p className="mt-2 text-sm text-ink-secondary">{exercise.instructions}</p>
-                  </li>
-                ))}
+                {plannedDay.exercises.map((exercise, index) => {
+                  const rec = findCoachingRecommendation(nextTargets, exercise);
+                  return (
+                    <li
+                      key={`${exercise.name}-${index}`}
+                      className="rounded-xl border border-hairline bg-canvas p-4"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="text-sm font-medium text-ink">{exercise.name}</p>
+                        <p className="font-mono text-xs font-medium text-accent-ink af-num">
+                          {exercise.sets !== undefined && exercise.reps !== undefined
+                            ? `${exercise.sets} × ${exercise.reps} reps`
+                            : exercise.durationSeconds !== undefined
+                              ? `${exercise.durationSeconds}s`
+                              : 'See instructions'}
+                        </p>
+                      </div>
+                      <p className="mt-2 text-sm text-ink-secondary">{exercise.instructions}</p>
+                      {rec && (
+                        <div className="mt-2.5 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs text-ink-secondary">
+                          <span className="font-mono font-medium text-ink af-num">
+                            {formatCoachingTargetLabel(rec)}
+                          </span>
+                          <p className="mt-0.5">{rec.reason}</p>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </>
           ) : (
@@ -611,6 +628,7 @@ const Workout: React.FC = () => {
                   workout._id,
                   exercise,
                 )}
+                recommendation={findCoachingRecommendation(nextTargets, exercise)}
                 isActive={activeExerciseId === exercise._id}
                 isSaving={isUpdating || isFlushing}
                 onSelect={() => setActiveExerciseId(exercise._id)}
