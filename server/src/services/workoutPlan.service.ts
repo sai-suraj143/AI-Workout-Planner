@@ -789,7 +789,7 @@ export class WorkoutPlanService {
       }
 
       const { normalized, model } = await this.generateValidatedPlan(promptProfile);
-      const withKeys = await this.attachExerciseKeys(normalized, `generate:${userId}`);
+      const withKeys = await this.attachExerciseKeys(normalized, 'generate');
 
       return this.save(userId, withKeys, model, Date.now() - startedAt);
     } catch (error) {
@@ -930,7 +930,7 @@ export class WorkoutPlanService {
       }
 
       const { normalized, model } = await this.generateValidatedAdaptivePlan(promptProfile, adaptiveContext, adaptation);
-      const withKeys = await this.attachExerciseKeys(normalized, `adaptive:${userId}`);
+      const withKeys = await this.attachExerciseKeys(normalized, 'adaptive');
       const plan = await this.save(userId, withKeys, model, Date.now() - startedAt, {
         generationType: 'adaptive_plan',
         promptVersion: ADAPTIVE_PROMPT_VERSION,

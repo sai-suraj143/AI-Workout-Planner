@@ -29,6 +29,26 @@ export type AvailableDay = typeof AvailableDay[number];
 export const SportOption = ['none', 'cricket', 'football', 'basketball', 'tennis', 'other'] as const;
 export type SportOption = typeof SportOption[number];
 
+export const InjuryArea = [
+  'none',
+  'lower_back',
+  'shoulder',
+  'knee',
+  'wrist_elbow',
+  'hip_ankle',
+  'neck',
+  'other',
+] as const;
+export type InjuryArea = typeof InjuryArea[number];
+
+export interface InjuryScreening {
+  hasCurrentInjury: boolean;
+  areas: InjuryArea[];
+  redFlagSymptoms: boolean;
+  notes?: string;
+  screenedAt?: string | Date;
+}
+
 export interface FitnessProfile {
   userId: string;
   goal: FitnessGoal;
@@ -42,6 +62,7 @@ export interface FitnessProfile {
   sport: SportOption;
   sportName?: string;
   additionalNotes?: string;
+  injuryScreening?: InjuryScreening;
   createdAt?: Date;
   updatedAt?: Date;
 }

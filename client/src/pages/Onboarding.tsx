@@ -21,6 +21,7 @@ import StepEnvironment from '../components/onboarding/StepEnvironment';
 import StepAvailability from '../components/onboarding/StepAvailability';
 import StepPreferences from '../components/onboarding/StepPreferences';
 import StepSport from '../components/onboarding/StepSport';
+import StepInjuryScreening from '../components/onboarding/StepInjuryScreening';
 import StepAdditionalNotes from '../components/onboarding/StepAdditionalNotes';
 
 const STEP_LABELS: Record<StepId, string> = {
@@ -30,6 +31,7 @@ const STEP_LABELS: Record<StepId, string> = {
   availability: 'Availability',
   preferences: 'Preferences',
   sport: 'Sport',
+  injury: 'Injury screening',
   notes: 'Additional notes',
 };
 
@@ -40,6 +42,7 @@ const STEP_COMPONENTS: Record<StepId, ComponentType<StepProps>> = {
   availability: StepAvailability,
   preferences: StepPreferences,
   sport: StepSport,
+  injury: StepInjuryScreening,
   notes: StepAdditionalNotes,
 };
 

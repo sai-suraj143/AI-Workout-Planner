@@ -1,4 +1,5 @@
 import type { AvailableDay, ExperienceLevel, FitnessGoal } from '../../models/FitnessProfile';
+import { redactPersonalIdentifiers } from '../../config/privacy';
 
 /**
  * Single source of truth for the workout-plan prompt.
@@ -55,21 +56,23 @@ const DATA_CLOSE = '</profile_data>';
  *  - enforce the stored length limit
  */
 const cleanLine = (value: string, max: number): string =>
-  value
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')
-    .replace(/[<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max);
+  redactPersonalIdentifiers(
+    value
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')
+      .replace(/[<>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ).slice(0, max);
 
 const cleanNotes = (value: string): string =>
-  value
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')
-    .replace(/[<>]/g, '')
-    .replace(/\r\n?/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, LIMITS.notesLength);
+  redactPersonalIdentifiers(
+    value
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')
+      .replace(/[<>]/g, '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim(),
+  ).slice(0, LIMITS.notesLength);
 
 const cleanList = (values: string[], maxItems: number, maxLength: number): string[] =>
   values

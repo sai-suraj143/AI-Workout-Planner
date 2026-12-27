@@ -9,6 +9,7 @@ import Planner from './pages/Planner';
 import Workout from './pages/Workout';
 import Analytics from './pages/Analytics';
 import History from './pages/History';
+import Privacy from './pages/Privacy';
 import RequireAuth from './components/RequireAuth';
 import AuthLayout from './components/AuthLayout';
 
@@ -100,6 +101,16 @@ function App() {
               <RequireAuth>
                 <AuthLayout>
                   <History />
+                </AuthLayout>
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/privacy"
+            element={
+              <RequireAuth>
+                <AuthLayout>
+                  <Privacy />
                 </AuthLayout>
               </RequireAuth>
             }

@@ -20,6 +20,7 @@ const NAV_ITEMS = [
   { to: '/analytics', label: 'Analytics', icon: AnalyticsIcon, matchPrefixes: ['/analytics'] },
   { to: '/history', label: 'History', icon: HistoryIcon, matchPrefixes: ['/history'] },
   { to: '/onboarding', label: 'Training profile', icon: SlidersIcon, matchPrefixes: ['/onboarding'] },
+  { to: '/privacy', label: 'Privacy & data', icon: SlidersIcon, matchPrefixes: ['/privacy'] },
 ];
 
 const AuthLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {

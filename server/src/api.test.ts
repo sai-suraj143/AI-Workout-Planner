@@ -8,6 +8,7 @@ process.env.JWT_SECRET = 'test-jwt-secret';
 process.env.NODE_ENV = 'test';
 
 import app from './app';
+import { PRIVACY_NOTICE_VERSION } from './config/privacy';
 import { User } from './models/User';
 import { WorkoutPlan } from './models/WorkoutPlan';
 import { WorkoutLog } from './models/WorkoutLog';
@@ -22,6 +23,9 @@ const registerUser = async (
     name: overrides.name ?? 'Test User',
     email: overrides.email ?? 'user@example.com',
     password: overrides.password ?? 'Password123!',
+    ageConfirmed: true,
+    privacyNoticeAccepted: true,
+    privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
   };
 
   const res = await agent.post('/api/auth/register').send(payload);
@@ -125,6 +129,9 @@ describe('API integration tests', () => {
         name: 'Second User',
         email: 'dup@example.com',
         password: 'Password123!',
+        ageConfirmed: true,
+        privacyNoticeAccepted: true,
+        privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
       });
       assert.equal(dupRes.status, 409);
       assert.equal(dupRes.body.success, false);
@@ -143,6 +150,9 @@ describe('API integration tests', () => {
         name: 'Bob',
         email: 'bob@example.com',
         password: 'Password123!',
+        ageConfirmed: true,
+        privacyNoticeAccepted: true,
+        privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
       });
 
       const agent = request.agent(app);

@@ -8,6 +8,7 @@ process.env.JWT_SECRET = 'test-jwt-secret';
 process.env.NODE_ENV = 'test';
 
 import app from './app';
+import { PRIVACY_NOTICE_VERSION } from './config/privacy';
 import { User } from './models/User';
 import { Exercise } from './models/Exercise';
 import { FitnessProfile } from './models/FitnessProfile';
@@ -226,7 +227,14 @@ describe('Exercise catalog, importer, API, and exerciseKey matching', () => {
     const reg = await agent
       .post('/api/auth/register')
       .set('X-Forwarded-For', ip)
-      .send({ name: 'Catalog User', email: 'catalog@example.com', password: 'Password123!' });
+      .send({
+        name: 'Catalog User',
+        email: 'catalog@example.com',
+        password: 'Password123!',
+        ageConfirmed: true,
+        privacyNoticeAccepted: true,
+        privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
+      });
     assert.equal(reg.status, 201);
 
     // Search by alias

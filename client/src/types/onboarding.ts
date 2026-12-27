@@ -2,6 +2,7 @@ import type {
   AvailableDay,
   ExperienceLevel,
   FitnessGoal,
+  InjuryArea,
   SportOption,
   TrainingLocation,
 } from './fitnessProfile';
@@ -10,11 +11,14 @@ import type {
  * The onboarding wizard is a partial view of a {@link FitnessProfile} while the
  * user is filling it in: single-choice fields start as `null` ("not chosen yet"),
  * list/text fields always keep their (possibly empty) value.
- *
- * Keeping every field present — instead of `undefined` — means the form state is
- * trivially serialisable, never carries stale keys between steps, and can be
- * validated as one object.
  */
+export interface InjuryScreeningForm {
+  hasCurrentInjury: boolean | null;
+  areas: InjuryArea[];
+  redFlagSymptoms: boolean;
+  notes: string;
+}
+
 export interface OnboardingFormData {
   goal: FitnessGoal | null;
   experienceLevel: ExperienceLevel | null;
@@ -27,6 +31,8 @@ export interface OnboardingFormData {
   sport: SportOption | null;
   /** Only meaningful when `sport === 'other'`; always "" otherwise. */
   sportName: string;
+  /** Short injury screening step. */
+  injuryScreening: InjuryScreeningForm;
   /** Optional free text. */
   additionalNotes: string;
 }
@@ -39,6 +45,7 @@ export const STEP_ORDER = [
   'availability',
   'preferences',
   'sport',
+  'injury',
   'notes',
 ] as const;
 
@@ -56,6 +63,12 @@ export const DEFAULT_ONBOARDING_FORM: OnboardingFormData = {
   excludedExercises: [],
   sport: null,
   sportName: '',
+  injuryScreening: {
+    hasCurrentInjury: null,
+    areas: [],
+    redFlagSymptoms: false,
+    notes: '',
+  },
   additionalNotes: '',
 };
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FitnessGoal, ExperienceLevel, TrainingLocation, AvailableDay, SportOption } from '../models/FitnessProfile';
+import { FitnessGoal, ExperienceLevel, TrainingLocation, AvailableDay, SportOption, InjuryArea } from '../models/FitnessProfile';
 
 // Helper to convert enum array to z.enum preserving literal types
 const enumToZod = <T extends readonly string[]>(enumArr: T) => z.enum(enumArr);
@@ -34,6 +34,20 @@ const optionalText = (maxItemLength: number) =>
     .or(z.literal(''))
     .transform((val) => val || undefined);
 
+export const injuryScreeningSchema = z
+  .object({
+    hasCurrentInjury: z.boolean(),
+    areas: z.array(enumToZod(InjuryArea)).max(InjuryArea.length).default([]),
+    redFlagSymptoms: z.boolean().default(false),
+    notes: optionalText(500),
+    screenedAt: z.coerce.date().optional(),
+  })
+  .transform((data) => ({
+    ...data,
+    areas: data.hasCurrentInjury ? Array.from(new Set(data.areas.filter((a) => a !== 'none'))) : [],
+    screenedAt: data.screenedAt ?? new Date(),
+  }));
+
 export const fitnessProfileSchema = z
   .object({
     goal: enumToZod(FitnessGoal),
@@ -55,6 +69,7 @@ export const fitnessProfileSchema = z
     sport: enumToZod(SportOption),
     sportName: optionalText(60),
     additionalNotes: optionalText(2000),
+    injuryScreening: injuryScreeningSchema.optional(),
   })
   .superRefine((data, ctx) => {
     // "other" is meaningless without the actual sport name.

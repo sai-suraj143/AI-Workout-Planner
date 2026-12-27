@@ -7,12 +7,28 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  ageConfirmed?: boolean;
+  ageConfirmedAt?: string | null;
+  privacyNotice?: {
+    version: string;
+    acceptedAt: string;
+  } | null;
+  modelTrainingConsent?: {
+    granted: boolean;
+    version: string;
+    updatedAt: string | null;
+    withdrawnAt: string | null;
+  };
 }
 
 export interface RegisterData {
   name: string;
   email: string;
   password: string;
+  ageConfirmed: true;
+  privacyNoticeAccepted: true;
+  privacyNoticeVersion: string;
+  modelTrainingConsent: boolean;
 }
 
 export interface LoginData {

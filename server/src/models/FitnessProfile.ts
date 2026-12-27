@@ -34,6 +34,26 @@ export type AvailableDay = typeof AvailableDay[number];
 export const SportOption = ['none', 'cricket', 'football', 'basketball', 'tennis', 'other'] as const;
 export type SportOption = typeof SportOption[number];
 
+export const InjuryArea = [
+  'none',
+  'lower_back',
+  'shoulder',
+  'knee',
+  'wrist_elbow',
+  'hip_ankle',
+  'neck',
+  'other',
+] as const;
+export type InjuryArea = typeof InjuryArea[number];
+
+export interface IInjuryScreening {
+  hasCurrentInjury: boolean;
+  areas: InjuryArea[];
+  redFlagSymptoms: boolean;
+  notes?: string;
+  screenedAt?: Date;
+}
+
 export interface IFitnessProfile extends Document {
   userId: mongoose.Types.ObjectId;
   goal: FitnessGoal;
@@ -47,6 +67,7 @@ export interface IFitnessProfile extends Document {
   sport: SportOption;
   sportName?: string;
   additionalNotes?: string;
+  injuryScreening?: IInjuryScreening;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -66,6 +87,13 @@ const FitnessProfileSchema: Schema<IFitnessProfile> = new Schema(
     sport: { type: String, required: true, enum: SportOption },
     sportName: { type: String },
     additionalNotes: { type: String },
+    injuryScreening: {
+      hasCurrentInjury: { type: Boolean },
+      areas: [{ type: String, enum: InjuryArea }],
+      redFlagSymptoms: { type: Boolean },
+      notes: { type: String },
+      screenedAt: { type: Date },
+    },
   },
   { timestamps: true }
 );

@@ -1,4 +1,5 @@
 import { GoogleGenAI, ApiError } from '@google/genai';
+import { redactPersonalIdentifiers } from '../config/privacy';
 
 /**
  * Thin Gemini wrapper: prompt in → parsed JSON out.
@@ -238,7 +239,7 @@ export class GeminiService {
       // Diagnostic only: enough of the reply to debug, truncated, never returned.
       console.error(
         `[gemini] unparseable reply (model=${model}, chars=${responseText.length}): ` +
-          `${responseText.slice(0, 400)}`,
+          `${redactPersonalIdentifiers(responseText.slice(0, 400))}`,
       );
       if (error instanceof GeminiServiceError) throw error;
       throw new GeminiServiceError('malformed_json');
@@ -256,7 +257,7 @@ export class GeminiService {
     // client only ever receives `mapped.message`.
     console.error(
       `[gemini] request failed: kind=${mapped.kind} status=${mapped.httpStatus ?? '-'} detail=${
-        error instanceof Error ? error.message.slice(0, 300) : typeof error
+        error instanceof Error ? redactPersonalIdentifiers(error.message.slice(0, 300)) : typeof error
       }`,
     );
     return mapped;

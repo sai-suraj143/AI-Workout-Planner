@@ -1,16 +1,62 @@
 import { User, IUser } from '../models/User';
 import { sign, verify } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import {
+  MODEL_TRAINING_CONSENT_VERSION,
+  PRIVACY_NOTICE_VERSION,
+} from '../config/privacy';
 
 interface JwtPayload {
   userId: string;
 }
 
+export interface RegisterOptions {
+  ageConfirmed: boolean;
+  privacyNoticeVersion: string;
+  modelTrainingConsent?: boolean;
+}
+
+export const toSafeUserPayload = (user: IUser) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  ageConfirmed: Boolean(user.ageConfirmed),
+  ageConfirmedAt: user.ageConfirmedAt ?? null,
+  privacyNotice: user.privacyNotice
+    ? {
+        version: user.privacyNotice.version,
+        acceptedAt: user.privacyNotice.acceptedAt,
+      }
+    : null,
+  modelTrainingConsent: user.modelTrainingConsent
+    ? {
+        granted: Boolean(user.modelTrainingConsent.granted),
+        version: user.modelTrainingConsent.version,
+        updatedAt: user.modelTrainingConsent.updatedAt,
+        withdrawnAt: user.modelTrainingConsent.withdrawnAt ?? null,
+      }
+    : {
+        granted: false,
+        version: MODEL_TRAINING_CONSENT_VERSION,
+        updatedAt: null,
+        withdrawnAt: null,
+      },
+});
+
 export class AuthService {
   /**
    * Register a new user
    */
-  static async register(name: string, email: string, password: string): Promise<IUser> {
+  static async register(
+    name: string,
+    email: string,
+    password: string,
+    options: RegisterOptions = {
+      ageConfirmed: true,
+      privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
+      modelTrainingConsent: false,
+    },
+  ): Promise<IUser> {
     // Check if user already exists
     const existingUser = await User.findOne({ email: email.toLowerCase() });
     if (existingUser) {
@@ -21,8 +67,27 @@ export class AuthService {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    // Create user instance with hashed password
-    const user = new User({ name, email, passwordHash });
+    const now = new Date();
+    const consentGranted = Boolean(options.modelTrainingConsent);
+
+    // Create user instance with hashed password and consent records
+    const user = new User({
+      name,
+      email,
+      passwordHash,
+      ageConfirmed: options.ageConfirmed,
+      ageConfirmedAt: now,
+      privacyNotice: {
+        version: options.privacyNoticeVersion,
+        acceptedAt: now,
+      },
+      modelTrainingConsent: {
+        granted: consentGranted,
+        version: MODEL_TRAINING_CONSENT_VERSION,
+        updatedAt: now,
+        withdrawnAt: null,
+      },
+    });
     await user.save();
     return user;
   }
@@ -67,7 +132,7 @@ export class AuthService {
     try {
       const payload = verify(token, secret) as JwtPayload;
       return payload.userId;
-    } catch (err) {
+    } catch {
       throw new Error('Invalid token');
     }
   }

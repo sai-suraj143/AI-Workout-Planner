@@ -11,6 +11,7 @@ process.env.JWT_SECRET = 'test-jwt-secret';
 process.env.NODE_ENV = 'test';
 
 import app from './app';
+import { PRIVACY_NOTICE_VERSION } from './config/privacy';
 import { User } from './models/User';
 import { Exercise } from './models/Exercise';
 import { FitnessProfile } from './models/FitnessProfile';
@@ -282,7 +283,14 @@ describe('Exercise overrides, review workflow, coverage report, and distinct 503
     const reg = await agent
       .post('/api/auth/register')
       .set('X-Forwarded-For', ip)
-      .send({ name: 'Err User', email: 'errors@example.com', password: 'Password123!' });
+      .send({
+        name: 'Err User',
+        email: 'errors@example.com',
+        password: 'Password123!',
+        ageConfirmed: true,
+        privacyNoticeAccepted: true,
+        privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
+      });
     assert.equal(reg.status, 201);
 
     await FitnessProfile.create({

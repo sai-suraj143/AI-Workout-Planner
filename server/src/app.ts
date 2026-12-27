@@ -11,6 +11,8 @@ import workoutLogRoutes from './routes/workoutLogRoutes';
 import analyticsRoutes from './routes/analyticsRoutes';
 import exerciseRoutes from './routes/exerciseRoutes';
 import coachingRoutes from './routes/coachingRoutes';
+import privacyRoutes from './routes/privacyRoutes';
+import { redactPersonalIdentifiers } from './config/privacy';
 
 const clientOrigins = (process.env.CLIENT_URL ?? 'http://localhost:5173')
   .split(',')
@@ -60,6 +62,7 @@ app.use('/api/workouts', workoutLogRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/exercises', exerciseRoutes);
 app.use('/api/coaching', coachingRoutes);
+app.use('/api/privacy', privacyRoutes);
 
 // Health check route
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -79,7 +82,7 @@ app.use((req: Request, res: Response) => {
 });
 
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-  console.error(err.stack);
+  console.error(redactPersonalIdentifiers(err.stack ?? err.message));
   res.status(500).json({
     success: false,
     message: 'Internal Server Error',

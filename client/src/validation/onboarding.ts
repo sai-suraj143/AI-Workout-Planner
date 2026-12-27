@@ -3,6 +3,7 @@ import {
   AvailableDay,
   ExperienceLevel,
   FitnessGoal,
+  InjuryArea,
   SportOption,
   TrainingLocation,
 } from '../types/fitnessProfile';
@@ -10,23 +11,13 @@ import type { FitnessProfile } from '../types/fitnessProfile';
 import { STEP_ORDER } from '../types/onboarding';
 import type { OnboardingFormData, StepId } from '../types/onboarding';
 
-/**
- * Frontend mirror of `server/src/validators/profileValidators.ts`.
- *
- * This is a convenience layer so the wizard can never *send* malformed data —
- * it is NOT a replacement for the server validation, which remains the final
- * authority on what is stored.
- */
+const injuryScreeningFormSchema = z.object({
+  hasCurrentInjury: z.boolean().nullable().catch(null),
+  areas: z.array(z.enum(InjuryArea)).catch([]),
+  redFlagSymptoms: z.boolean().catch(false),
+  notes: z.string().catch(''),
+});
 
-/* ------------------------------------------------------------ shared shapes */
-
-/**
- * Form state as a validated object.
- *
- * Every field is `.catch()`-ed, so parsing a saved profile, a local draft or
- * plain garbage never throws — unusable values simply fall back to the neutral
- * default for that single field.
- */
 export const onboardingFormSchema: z.ZodType<OnboardingFormData> = z.object({
   goal: z.enum(FitnessGoal).nullable().catch(null),
   experienceLevel: z.enum(ExperienceLevel).nullable().catch(null),
@@ -38,49 +29,57 @@ export const onboardingFormSchema: z.ZodType<OnboardingFormData> = z.object({
   excludedExercises: z.array(z.string()).catch([]),
   sport: z.enum(SportOption).nullable().catch(null),
   sportName: z.string().catch(''),
+  injuryScreening: injuryScreeningFormSchema.catch({
+    hasCurrentInjury: null,
+    areas: [],
+    redFlagSymptoms: false,
+    notes: '',
+  }),
   additionalNotes: z.string().catch(''),
 });
 
-/* ------------------------------------------------------------------ payloads */
+export const fitnessProfilePayloadSchema = z
+  .object({
+    goal: z.enum(FitnessGoal),
+    experienceLevel: z.enum(ExperienceLevel),
+    trainingLocation: z.enum(TrainingLocation),
+    equipment: z
+      .array(z.string().trim().min(1, 'Equipment cannot be blank').max(60, 'Equipment name is too long'))
+      .min(1, 'Choose at least one equipment option')
+      .max(30),
+    availableDays: z.array(z.enum(AvailableDay)).min(1, 'Select at least one training day').max(7),
+    sessionDuration: z
+      .number()
+      .int('Session duration must be a whole number of minutes')
+      .min(5, 'Session duration must be at least 5 minutes')
+      .max(300, 'Session duration must be 300 minutes or fewer'),
+    preferredActivities: z
+      .array(z.string().trim().min(1, 'Activity cannot be blank').max(60, 'Activity name is too long'))
+      .max(30),
+    excludedExercises: z
+      .array(z.string().trim().min(1, 'Exercise cannot be blank').max(80, 'Exercise name is too long'))
+      .max(50),
+    sport: z.enum(SportOption),
+    sportName: z.string().trim().max(60, 'Sport name must be 60 characters or fewer'),
+    injuryScreening: z.object({
+      hasCurrentInjury: z.boolean(),
+      areas: z.array(z.enum(InjuryArea)).max(InjuryArea.length),
+      redFlagSymptoms: z.boolean(),
+      notes: z.string().trim().max(500, 'Injury note must be 500 characters or fewer').optional(),
+    }),
+    additionalNotes: z.string().trim().max(2000, 'Notes must be 2000 characters or fewer'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.sport === 'other' && data.sportName.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sportName'],
+        message: 'Sport name is required when the sport is "other"',
+      });
+    }
+  });
 
-export const fitnessProfilePayloadSchema = z.object({
-  goal: z.enum(FitnessGoal),
-  experienceLevel: z.enum(ExperienceLevel),
-  trainingLocation: z.enum(TrainingLocation),
-  equipment: z
-    .array(z.string().trim().min(1, 'Equipment cannot be blank').max(60, 'Equipment name is too long'))
-    .min(1, 'Choose at least one equipment option')
-    .max(30),
-  availableDays: z.array(z.enum(AvailableDay)).min(1, 'Select at least one training day').max(7),
-  sessionDuration: z
-    .number()
-    .int('Session duration must be a whole number of minutes')
-    .min(5, 'Session duration must be at least 5 minutes')
-    .max(300, 'Session duration must be 300 minutes or fewer'),
-  preferredActivities: z
-    .array(z.string().trim().min(1, 'Activity cannot be blank').max(60, 'Activity name is too long'))
-    .max(30),
-  excludedExercises: z
-    .array(z.string().trim().min(1, 'Exercise cannot be blank').max(80, 'Exercise name is too long'))
-    .max(50),
-  sport: z.enum(SportOption),
-  sportName: z.string().trim().max(60, 'Sport name must be 60 characters or fewer'),
-  additionalNotes: z.string().trim().max(2000, 'Notes must be 2000 characters or fewer'),
-}).superRefine((data, ctx) => {
-  // Mirrors the server's `.superRefine`: "other" is meaningless without a name.
-  if (data.sport === 'other' && data.sportName.length === 0) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['sportName'],
-      message: 'Sport name is required when the sport is "other"',
-    });
-  }
-});
-
-/** Exact wire shape sent to `PUT /api/profile`. */
 export type FitnessProfilePayload = z.infer<typeof fitnessProfilePayloadSchema>;
-
-/* ------------------------------------------------------------- step schemas */
 
 const equipmentList = z
   .array(z.string().trim().min(1, 'Equipment cannot be blank').max(60, 'Equipment name is too long'))
@@ -125,12 +124,19 @@ const stepSchemas: Record<StepId, z.ZodType<unknown>> = {
       message: 'Enter the name of your sport',
       path: ['sportName'],
     }),
+  injury: z.object({
+    injuryScreening: z.object({
+      hasCurrentInjury: z.boolean(),
+      areas: z.array(z.enum(InjuryArea)).max(InjuryArea.length),
+      redFlagSymptoms: z.boolean(),
+      notes: z.string().max(500, 'Injury note must be 500 characters or fewer'),
+    }),
+  }),
   notes: z.object({
     additionalNotes: z.string().max(2000, 'Notes must be 2000 characters or fewer'),
   }),
 };
 
-/** Human readable explanation per failing field — never a raw library error. */
 const STEP_MESSAGES: Record<StepId, Record<string, string>> = {
   goal: { goal: 'Choose the goal that best matches what you want to achieve.' },
   experience: { experienceLevel: 'Select your experience level to continue.' },
@@ -150,6 +156,9 @@ const STEP_MESSAGES: Record<StepId, Record<string, string>> = {
     sport: 'Select a sport, or choose None.',
     sportName: 'Enter the name of your sport.',
   },
+  injury: {
+    injuryScreening: 'Answer the injury screening question to continue.',
+  },
   notes: { additionalNotes: 'Notes must be 2000 characters or fewer.' },
 };
 
@@ -160,6 +169,7 @@ const STEP_FALLBACK: Record<StepId, string> = {
   availability: 'Complete the availability step to continue.',
   preferences: 'Complete the preferences step to continue.',
   sport: 'Complete the sport step to continue.',
+  injury: 'Answer the injury screening question to continue.',
   notes: 'Complete the final step to continue.',
 };
 
@@ -169,20 +179,8 @@ const messageFor = (stepId: StepId, issuePath: readonly PropertyKey[]): string =
   return message ?? STEP_FALLBACK[stepId];
 };
 
-/* ------------------------------------------------------------------ helpers */
-
 const dedupe = <T>(values: T[]): T[] => Array.from(new Set(values));
 
-/**
- * Normalises raw form state into the exact shape both the per-step schemas and
- * the payload schema validate against:
- *
- * - trims every free-text value,
- * - drops blanks and duplicates,
- * - only ever keeps `sportName` when `sport === 'other'`, so contradictory
- *   values cannot reach the API,
- * - treats `additionalNotes` as an optional field.
- */
 const toProfileDraft = (form: OnboardingFormData): OnboardingFormData => ({
   goal: form.goal,
   experienceLevel: form.experienceLevel,
@@ -194,10 +192,24 @@ const toProfileDraft = (form: OnboardingFormData): OnboardingFormData => ({
   excludedExercises: dedupe(form.excludedExercises.map((item) => item.trim()).filter(Boolean)),
   sport: form.sport,
   sportName: form.sport === 'other' ? form.sportName.trim() : '',
+  injuryScreening: {
+    hasCurrentInjury: form.injuryScreening.hasCurrentInjury,
+    areas:
+      form.injuryScreening.hasCurrentInjury === true
+        ? dedupe(form.injuryScreening.areas.filter((a) => a !== 'none'))
+        : [],
+    redFlagSymptoms:
+      form.injuryScreening.hasCurrentInjury === true
+        ? form.injuryScreening.redFlagSymptoms
+        : false,
+    notes:
+      form.injuryScreening.hasCurrentInjury === true
+        ? form.injuryScreening.notes.trim()
+        : '',
+  },
   additionalNotes: form.additionalNotes.trim(),
 });
 
-/** Returns `null` when the step is valid, otherwise a friendly message. */
 export const validateStep = (stepId: StepId, form: OnboardingFormData): string | null => {
   const result = stepSchemas[stepId].safeParse(toProfileDraft(form));
   if (result.success) return null;
@@ -205,7 +217,6 @@ export const validateStep = (stepId: StepId, form: OnboardingFormData): string |
   return issue ? messageFor(stepId, issue.path) : STEP_FALLBACK[stepId];
 };
 
-/** First step (in wizard order) that is still invalid, or `null` when complete. */
 export const findInvalidStep = (form: OnboardingFormData): StepId | null =>
   STEP_ORDER.find((stepId) => validateStep(stepId, form) !== null) ?? null;
 
@@ -213,7 +224,6 @@ export type BuildPayloadResult =
   | { ok: true; payload: FitnessProfilePayload }
   | { ok: false; step: StepId; message: string };
 
-/** Full-form validation immediately before `PUT /api/profile`. */
 export const buildProfilePayload = (form: OnboardingFormData): BuildPayloadResult => {
   const parsed = fitnessProfilePayloadSchema.safeParse(toProfileDraft(form));
 
@@ -231,13 +241,6 @@ export const buildProfilePayload = (form: OnboardingFormData): BuildPayloadResul
   };
 };
 
-/* ----------------------------------------------------------- server → form */
-
-/**
- * Maps a saved profile onto wizard state. Only fields that are genuinely
- * unusable (unknown enum value, missing list) fall back to the neutral default —
- * an existing profile is never wholesale replaced by empty defaults.
- */
 export const formFromProfile = (profile: FitnessProfile): OnboardingFormData =>
   onboardingFormSchema.parse({
     goal: profile.goal,
@@ -250,16 +253,15 @@ export const formFromProfile = (profile: FitnessProfile): OnboardingFormData =>
     excludedExercises: profile.excludedExercises,
     sport: profile.sport,
     sportName: profile.sport === 'other' ? profile.sportName ?? '' : '',
+    injuryScreening: {
+      hasCurrentInjury: profile.injuryScreening?.hasCurrentInjury ?? null,
+      areas: profile.injuryScreening?.areas ?? [],
+      redFlagSymptoms: profile.injuryScreening?.redFlagSymptoms ?? false,
+      notes: profile.injuryScreening?.notes ?? '',
+    },
     additionalNotes: profile.additionalNotes ?? '',
   });
 
-/* ---------------------------------------------------------- draft → form */
-
-/**
- * Validates an untrusted object (e.g. `JSON.parse` output from a local draft)
- * into usable form state. Returns `null` when the object cannot be continued
- * from the first step.
- */
 export const parseStoredForm = (raw: unknown): OnboardingFormData | null => {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
 
