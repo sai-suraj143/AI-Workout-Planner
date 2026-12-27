@@ -112,12 +112,12 @@ const runSubstituteWithEquipment = async (
 };
 
 describe('enforceExerciseConstraints for home equipment', () => {
-  it('allows dumbbells, kettlebells, and pull_up_bar at home when present in profile.equipment', async () => {
-    const profileEquipment = ['bodyweight', 'dumbbells', 'kettlebells', 'pull_up_bar'];
+  it('allows user-selected home equipment (normalized) and rejects unselected equipment', async () => {
+    const profileEquipment = ['No Equipment', 'dumbbells', 'kettlebells', 'Pull-up bar', 'barbell'];
 
     const dbResult = await runSubstituteWithEquipment(profileEquipment, {
       name: 'Dumbbell Floor Press',
-      equipment: 'dumbbells',
+      equipment: 'dumbbell',
     });
     assert.equal(dbResult.exercise.name, 'Dumbbell Floor Press');
 
@@ -132,9 +132,13 @@ describe('enforceExerciseConstraints for home equipment', () => {
       equipment: 'pull_up_bar',
     });
     assert.equal(barResult.exercise.name, 'Doorway Pull-Up');
-  });
 
-  it('still rejects home equipment missing from profile.equipment and rejects barbell at home', async () => {
+    const barbellResult = await runSubstituteWithEquipment(profileEquipment, {
+      name: 'Barbell Bench Press',
+      equipment: 'Barbell',
+    });
+    assert.equal(barbellResult.exercise.name, 'Barbell Bench Press');
+
     await assert.rejects(
       () =>
         runSubstituteWithEquipment(['bodyweight'], {
@@ -142,15 +146,6 @@ describe('enforceExerciseConstraints for home equipment', () => {
           equipment: 'dumbbells',
         }),
       (err) => err instanceof PlanServiceError && err.code === 'equipment_unavailable',
-    );
-
-    await assert.rejects(
-      () =>
-        runSubstituteWithEquipment(['bodyweight', 'barbell'], {
-          name: 'Barbell Bench Press',
-          equipment: 'barbell',
-        }),
-      (err) => err instanceof PlanServiceError && err.code === 'training_location_mismatch',
     );
   });
 });

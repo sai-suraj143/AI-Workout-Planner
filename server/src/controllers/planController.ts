@@ -108,7 +108,13 @@ export const substituteExercise = async (req: Request, res: Response, next: Next
       body,
     );
 
-    return res.json({ success: true, day: result.day, exercise: result.exercise, plan: result.plan });
+    return res.json({
+      success: true,
+      day: result.day,
+      exercise: result.exercise,
+      ...(result.candidates ? { candidates: result.candidates } : {}),
+      plan: result.plan,
+    });
   } catch (error) {
     if (error instanceof PlanServiceError) {
       return respondWithServiceError(res, error);

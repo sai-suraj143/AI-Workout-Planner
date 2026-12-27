@@ -14,6 +14,7 @@ export interface IExerciseCatalog extends Document {
   instructions: string[];
   safetyNotes?: string;
   reviewed: boolean;
+  manualOverrides?: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -33,6 +34,7 @@ const ExerciseSchema: Schema<IExerciseCatalog> = new Schema(
     instructions: { type: [String], default: [] },
     safetyNotes: { type: String, trim: true },
     reviewed: { type: Boolean, required: true, default: false },
+    manualOverrides: { type: [String], default: [] },
   },
   { timestamps: true }
 );

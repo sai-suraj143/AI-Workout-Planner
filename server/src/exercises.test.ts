@@ -160,7 +160,7 @@ describe('Exercise catalog, importer, API, and exerciseKey matching', () => {
     assert.deepEqual(mapEquipmentToOnboarding('dumbbell'), { equipment: 'Dumbbells' });
     assert.deepEqual(mapEquipmentToOnboarding('barbell'), { equipment: 'Barbell' });
     assert.deepEqual(mapEquipmentToOnboarding('body only'), { equipment: 'No equipment' });
-    assert.deepEqual(mapEquipmentToOnboarding(null), { equipment: 'No equipment' });
+    assert.deepEqual(mapEquipmentToOnboarding(null), { equipment: null, unmappedRaw: '(empty)' });
     assert.deepEqual(mapEquipmentToOnboarding('bands'), { equipment: 'Resistance bands' });
     assert.deepEqual(mapEquipmentToOnboarding('machine'), { equipment: 'Machines' });
     assert.deepEqual(mapEquipmentToOnboarding('cable'), {
@@ -175,6 +175,7 @@ describe('Exercise catalog, importer, API, and exerciseKey matching', () => {
     assert.equal(first.imported, 8);
     assert.equal(first.upserted, 8);
     assert.deepEqual(first.unmappedEquipment, [
+      { name: '(empty)', count: 1 },
       { name: 'cable', count: 1 },
       { name: 'kettlebells', count: 1 },
     ]);

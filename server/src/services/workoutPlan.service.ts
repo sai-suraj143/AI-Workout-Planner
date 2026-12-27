@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { WorkoutPlan, IWorkoutPlan } from '../models/WorkoutPlan';
 import { WorkoutLog } from '../models/WorkoutLog';
+import { Exercise, type IExerciseCatalog } from '../models/Exercise';
 import { ProfileService } from './profileService';
 import {
   validateAiWorkoutPlan,
@@ -40,6 +41,19 @@ import {
   resolveExerciseKeysForNames,
   type ExerciseLookupMap,
 } from './exerciseMatcher.service';
+import {
+  PlanConstraintError,
+  buildDeterministicDay,
+  filterEligibleExercises,
+  generateDeterministicPlan,
+  normalizeEquipmentToken,
+  rankSubstitutionCandidates,
+  selectSplitForDays,
+  throwNoEligibleExercisesError,
+  toCatalogExerciseLike,
+  type CatalogExerciseLike,
+  type SubstitutionCandidate,
+} from './planGenerator';
 
 /**
  * Workout plan business logic. Controllers stay thin; the prompt and the Gemini
@@ -66,6 +80,29 @@ export class PlanServiceError extends Error {
 
 export type PlanGenerator = (prompt: string) => Promise<GeminiJsonResult>;
 export type ExerciseLookupLoader = () => Promise<ExerciseLookupMap>;
+export type ReviewedCatalogLoader = () => Promise<CatalogExerciseLike[]>;
+export type CatalogCountsLoader = () => Promise<{ total: number; reviewed: number }>;
+
+export const DETERMINISTIC_MODEL_NAME = 'deterministic-v1';
+export const DETERMINISTIC_PROMPT_VERSION = 'deterministic-v1';
+
+export const isGeminiPlanGenerationEnabled = (): boolean =>
+  process.env.ENABLE_GEMINI_PLAN_GENERATION === 'true';
+
+const loadReviewedCatalogFromDb = async (): Promise<CatalogExerciseLike[]> => {
+  const docs = await Exercise.find({ reviewed: true })
+    .lean<IExerciseCatalog[]>()
+    .exec();
+  return docs.map(toCatalogExerciseLike);
+};
+
+const loadCatalogCountsFromDb = async (): Promise<{ total: number; reviewed: number }> => {
+  const [total, reviewed] = await Promise.all([
+    Exercise.countDocuments({}),
+    Exercise.countDocuments({ reviewed: true }),
+  ]);
+  return { total, reviewed };
+};
 
 /** One retry after the first failure, never more (Phase 2 §17). */
 const MAX_AI_ATTEMPTS = 2;
@@ -90,6 +127,20 @@ const GEMINI_STATUS: Record<string, number> = {
 
 const toPlanServiceError = (error: unknown): PlanServiceError => {
   if (error instanceof PlanServiceError) return error;
+  if (error instanceof PlanConstraintError) {
+    if (error.code === 'library_empty' || error.code === 'nothing_reviewed') {
+      console.error(
+        `[plans] exercise library unavailable: code=${error.code} message="${error.message}" details=${error.details.join(', ')}`,
+      );
+      return new PlanServiceError(
+        503,
+        'Workout plan generation is temporarily unavailable while we prepare the exercise library. Please try again later.',
+        error.code,
+      );
+    }
+    const suffix = error.details.length > 0 ? ` (${error.details.join('; ')})` : '';
+    return new PlanServiceError(422, `${error.message}${suffix}`, error.code);
+  }
   if (error instanceof GeminiServiceError) {
     return new PlanServiceError(
       GEMINI_STATUS[error.kind] ?? 502,
@@ -101,10 +152,28 @@ const toPlanServiceError = (error: unknown): PlanServiceError => {
 };
 
 export class WorkoutPlanService {
+  private readonly hasCustomGenerator: boolean;
+  private readonly generate: PlanGenerator;
+  private readonly loadLookup: ExerciseLookupLoader;
+  private readonly loadReviewedCatalog: ReviewedCatalogLoader;
+  private readonly loadCatalogCounts: CatalogCountsLoader;
+
   constructor(
-    private readonly generate: PlanGenerator = (prompt) => geminiService.generateJson(prompt),
-    private readonly loadLookup: ExerciseLookupLoader = () => loadExerciseLookup(),
-  ) {}
+    generate?: PlanGenerator,
+    loadLookup: ExerciseLookupLoader = () => loadExerciseLookup(),
+    loadReviewedCatalog: ReviewedCatalogLoader = () => loadReviewedCatalogFromDb(),
+    loadCatalogCounts: CatalogCountsLoader = () => loadCatalogCountsFromDb(),
+  ) {
+    this.hasCustomGenerator = Boolean(generate);
+    this.generate = generate ?? ((prompt) => geminiService.generateJson(prompt));
+    this.loadLookup = loadLookup;
+    this.loadReviewedCatalog = loadReviewedCatalog;
+    this.loadCatalogCounts = loadCatalogCounts;
+  }
+
+  private shouldUseGemini(): boolean {
+    return this.hasCustomGenerator || isGeminiPlanGenerationEnabled();
+  }
 
   private async attachExerciseKeys(
     plan: NormalizedWorkoutPlan,
@@ -240,14 +309,14 @@ export class WorkoutPlanService {
       throw new PlanServiceError(400, 'The suggested replacement is excluded by your profile.', 'excluded_exercise');
     }
 
-    const allowedEquipment = new Set(profile.equipment.map((value) => value.toLowerCase().trim()));
-    const equipment = typeof replacement.equipment === 'string' ? replacement.equipment.toLowerCase().trim() : '';
-    if (equipment && !allowedEquipment.has(equipment) && !['bodyweight', 'none'].includes(equipment)) {
+    const allowedEquipment = new Set(profile.equipment.map((value) => normalizeEquipmentToken(value)));
+    allowedEquipment.add('bodyweight');
+    const equipment =
+      typeof replacement.equipment === 'string'
+        ? normalizeEquipmentToken(replacement.equipment)
+        : 'unmapped';
+    if (equipment !== 'bodyweight' && !allowedEquipment.has(equipment)) {
       throw new PlanServiceError(400, 'The suggested replacement uses equipment that is not available in your profile.', 'equipment_unavailable');
-    }
-
-    if (profile.trainingLocation === 'home' && equipment === 'barbell') {
-      throw new PlanServiceError(400, 'This replacement is not compatible with a home-based training plan.', 'training_location_mismatch');
     }
 
     const sameDayNames = day.exercises
@@ -279,7 +348,12 @@ export class WorkoutPlanService {
     dayIndex: number,
     exerciseIndex: number,
     input: ExerciseSubstitutionRequestInput,
-  ): Promise<{ day: IWorkoutPlan['days'][number]; exercise: IWorkoutPlan['days'][number]['exercises'][number]; plan: IWorkoutPlan }> {
+  ): Promise<{
+    day: IWorkoutPlan['days'][number];
+    exercise: IWorkoutPlan['days'][number]['exercises'][number];
+    candidates?: SubstitutionCandidate[];
+    plan: IWorkoutPlan;
+  }> {
     const validBody = exerciseSubstitutionRequestSchema.parse(input);
     const guardKey = `exercise:${planId}:${dayIndex}:${exerciseIndex}`;
     if (inFlightExerciseSubstitutions.has(guardKey)) {
@@ -302,6 +376,74 @@ export class WorkoutPlanService {
       const profile = await ProfileService.getProfileByUserId(userId);
       if (!profile) {
         throw new PlanServiceError(400, 'Complete your fitness profile before editing a workout plan.', 'profile_missing');
+      }
+
+      // Default production path: deterministic weighted similarity ranking (top 3 reviewed).
+      if (!this.hasCustomGenerator) {
+        const startedAt = Date.now();
+        const catalog = await this.loadReviewedCatalog();
+        const sameDayNames = day.exercises
+          .filter((_item, idx) => idx !== exerciseIndex)
+          .map((item) => item.name);
+
+        const candidates = rankSubstitutionCandidates(
+          exercise,
+          catalog,
+          {
+            goal: profile.goal,
+            experienceLevel: profile.experienceLevel,
+            trainingLocation: profile.trainingLocation,
+            equipment: [...profile.equipment],
+            availableDays: [...profile.availableDays],
+            sessionDuration: profile.sessionDuration,
+            preferredActivities: [...profile.preferredActivities],
+            excludedExercises: [...profile.excludedExercises],
+            sport: profile.sport,
+            sportName: profile.sportName,
+            additionalNotes: profile.additionalNotes,
+          },
+          sameDayNames,
+          { reason: validBody.reason, limit: 3 },
+        );
+
+        const selected = validBody.candidateKey
+          ? candidates.find((c) => c.key === validBody.candidateKey)
+          : candidates[0];
+
+        if (!selected) {
+          throw new PlanServiceError(
+            400,
+            'Selected candidate is not among the top valid replacements.',
+            'invalid_candidate',
+          );
+        }
+
+        const updateQuery = WorkoutPlan.findOneAndUpdate(
+          { _id: new Types.ObjectId(planId), userId: new Types.ObjectId(userId) },
+          {
+            $set: {
+              [`days.${dayIndex}.exercises.${exerciseIndex}`]: selected.exercise,
+              'aiMetadata.model': DETERMINISTIC_MODEL_NAME,
+              'aiMetadata.promptVersion': DETERMINISTIC_PROMPT_VERSION,
+              'aiMetadata.generatedAt': new Date(),
+              'aiMetadata.generationDurationMs': Date.now() - startedAt,
+              'aiMetadata.generationType': 'exercise_substitution',
+            },
+          },
+          { new: true },
+        );
+        const updatedPlan = await this.runQuery<IWorkoutPlan | null>(updateQuery);
+
+        if (!updatedPlan) {
+          throw new PlanServiceError(409, 'This workout plan changed while processing your request. Please reload and try again.', 'duplicate_request');
+        }
+
+        return {
+          day: updatedPlan.days[dayIndex],
+          exercise: updatedPlan.days[dayIndex].exercises[exerciseIndex],
+          candidates,
+          plan: updatedPlan,
+        };
       }
 
       const prompt = buildExerciseSubstitutionPrompt(
@@ -414,6 +556,88 @@ export class WorkoutPlanService {
       const profile = await ProfileService.getProfileByUserId(userId);
       if (!profile) {
         throw new PlanServiceError(400, 'Complete your fitness profile before editing a workout plan.', 'profile_missing');
+      }
+
+      if (!this.shouldUseGemini()) {
+        const startedAt = Date.now();
+        const catalog = await this.loadReviewedCatalog();
+        const planProfile = {
+          goal: profile.goal,
+          experienceLevel: profile.experienceLevel,
+          trainingLocation: profile.trainingLocation,
+          equipment: [...profile.equipment],
+          availableDays: [...profile.availableDays],
+          sessionDuration: profile.sessionDuration,
+          preferredActivities: [...profile.preferredActivities],
+          excludedExercises: [...profile.excludedExercises],
+          sport: profile.sport,
+          sportName: profile.sportName,
+          additionalNotes: profile.additionalNotes,
+        };
+        const filterResult = filterEligibleExercises(catalog, planProfile);
+        if (filterResult.eligible.length === 0) {
+          const catalogCounts = await this.loadCatalogCounts();
+          throwNoEligibleExercisesError(
+            filterResult,
+            planProfile,
+            catalogCounts.total,
+            catalogCounts.reviewed,
+          );
+        }
+        const splitPlans = selectSplitForDays(
+          planProfile.availableDays,
+          planProfile.goal,
+          planProfile.experienceLevel,
+        );
+        const slotPlan =
+          splitPlans.find((s) => s.dayName === day.dayName) ??
+          {
+            dayName: day.dayName,
+            slot: 'full_body' as const,
+            focus: day.focus,
+            targetMuscles: ['quadriceps', 'chest', 'lats', 'hamstrings', 'shoulders'],
+            preferredForces: ['push', 'pull'],
+            preferredCategories: ['strength' as const, 'core' as const],
+          };
+
+        const built = buildDeterministicDay(
+          slotPlan,
+          filterResult.eligible,
+          planProfile,
+          'BASELINE',
+          new Map(),
+        );
+        const regeneratedDay = {
+          ...built.day,
+          dayIndex,
+          dayName: day.dayName,
+          exercises: built.day.exercises.map((ex) => {
+            const key = built.keysByName.get(ex.name);
+            return key ? { ...ex, exerciseKey: key } : ex;
+          }),
+        };
+
+        const updateQuery = WorkoutPlan.findOneAndUpdate(
+          { _id: new Types.ObjectId(planId), userId: new Types.ObjectId(userId) },
+          {
+            $set: {
+              [`days.${dayIndex}`]: regeneratedDay,
+              'aiMetadata.model': DETERMINISTIC_MODEL_NAME,
+              'aiMetadata.promptVersion': DETERMINISTIC_PROMPT_VERSION,
+              'aiMetadata.generatedAt': new Date(),
+              'aiMetadata.generationDurationMs': Date.now() - startedAt,
+              'aiMetadata.generationType': 'day_regeneration',
+            },
+          },
+          { new: true },
+        );
+        const updatedPlan = await this.runQuery<IWorkoutPlan | null>(updateQuery);
+
+        if (!updatedPlan) {
+          throw new PlanServiceError(409, 'This workout plan changed while processing your request. Please reload and try again.', 'duplicate_request');
+        }
+
+        return { day: updatedPlan.days[dayIndex], plan: updatedPlan };
       }
 
       const prompt = buildDayRegenerationPrompt(
@@ -547,6 +771,23 @@ export class WorkoutPlanService {
         );
       }
 
+      if (!this.shouldUseGemini()) {
+        const [catalog, catalogCounts] = await Promise.all([
+          this.loadReviewedCatalog(),
+          this.loadCatalogCounts(),
+        ]);
+        const generated = generateDeterministicPlan(
+          promptProfile,
+          catalog,
+          'BASELINE',
+          catalogCounts,
+        );
+        return this.save(userId, generated.plan, DETERMINISTIC_MODEL_NAME, Date.now() - startedAt, {
+          generationType: 'manual_plan',
+          promptVersion: DETERMINISTIC_PROMPT_VERSION,
+        });
+      }
+
       const { normalized, model } = await this.generateValidatedPlan(promptProfile);
       const withKeys = await this.attachExerciseKeys(normalized, `generate:${userId}`);
 
@@ -661,6 +902,31 @@ export class WorkoutPlanService {
           'An adaptive plan for this week already exists. Use the newest generated plan or wait for the next adaptation window.',
           'duplicate_generation',
         );
+      }
+
+      if (!this.shouldUseGemini()) {
+        const [catalog, catalogCounts] = await Promise.all([
+          this.loadReviewedCatalog(),
+          this.loadCatalogCounts(),
+        ]);
+        const generated = generateDeterministicPlan(
+          promptProfile,
+          catalog,
+          adaptation.decision,
+          catalogCounts,
+        );
+        const plan = await this.save(
+          userId,
+          generated.plan,
+          DETERMINISTIC_MODEL_NAME,
+          Date.now() - startedAt,
+          {
+            generationType: 'adaptive_plan',
+            promptVersion: DETERMINISTIC_PROMPT_VERSION,
+            generationKey,
+          },
+        );
+        return { plan, adaptation };
       }
 
       const { normalized, model } = await this.generateValidatedAdaptivePlan(promptProfile, adaptiveContext, adaptation);

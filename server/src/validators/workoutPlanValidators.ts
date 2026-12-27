@@ -124,6 +124,7 @@ export const aiWorkoutPlanSchema = z
 export const exerciseSubstitutionRequestSchema = z.object({
   reason: z.enum(['equipment_unavailable', 'dont_prefer', 'too_difficult', 'too_easy', 'different_variation', 'other']),
   notes: z.string().trim().max(300, 'Notes must be 300 characters or fewer').optional(),
+  candidateKey: z.string().trim().min(1).max(160).optional(),
 });
 
 export const dayRegenerationRequestSchema = z.object({
