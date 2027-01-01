@@ -1,10 +1,18 @@
 import { Types } from 'mongoose';
 import { WorkoutPlan } from '../../models/WorkoutPlan';
 import { WorkoutLog, type IWorkoutExerciseLog, type IWorkoutLog } from '../../models/WorkoutLog';
+import { FitnessProfile, type IFitnessProfile } from '../../models/FitnessProfile';
 import {
   CoachingRecommendation,
   type ICoachingOutcome,
+  type ICoachingShadowPrediction,
 } from '../../models/CoachingRecommendation';
+import {
+  buildShadowPredictPayload,
+  mlShadowClient,
+  readMlShadowConfig,
+  type MlShadowClient,
+} from '../mlShadow.service';
 import { COACHING_RULE_VERSION } from './coaching.config';
 import { recommendNextTarget } from './coaching.rules';
 import type {
@@ -122,6 +130,12 @@ const summarizeExerciseOutcome = (
 };
 
 export class CoachingService {
+  private readonly shadowClient: MlShadowClient;
+
+  constructor(shadowClient: MlShadowClient = mlShadowClient) {
+    this.shadowClient = shadowClient;
+  }
+
   async getNextTargetsForDay(
     userId: string,
     planId: string,
@@ -169,7 +183,59 @@ export class CoachingService {
       shownAt: Date;
       estimatedOneRepMaxKg?: number;
       plateau: boolean;
+      shadowPrediction?: ICoachingShadowPrediction;
     }> = [];
+
+    // Run shadow-mode inference only when explicitly enabled.
+    // Predictions are recorded internally only and NEVER returned to users.
+    let shadowStrengthByIndex: Array<ICoachingShadowPrediction | undefined> = [];
+    if (this.shadowClient.isEnabled()) {
+      const config = readMlShadowConfig(process.env);
+      const salt = config.salt;
+      if (salt.length >= 16) {
+        const profile = await FitnessProfile.findOne({ userId: userObjectId })
+          .lean<IFitnessProfile>()
+          .exec();
+        const shadowPayload = buildShadowPredictPayload({
+          userId,
+          salt,
+          predictionDate: shownAt,
+          logs,
+          profile,
+          dayIndex,
+          plannedDurationMin: day.estimatedDuration,
+          exercises: day.exercises.map((ex) => ({
+            exerciseKey: ex.exerciseKey || ex.exerciseId || undefined,
+            name: ex.name,
+            plannedSets: ex.sets,
+            plannedReps: ex.reps,
+          })),
+        });
+        const shadowResult = await this.shadowClient.predictShadow(shadowPayload);
+        if (shadowResult.ok && shadowResult.response) {
+          const sr = shadowResult.response;
+          console.info(
+            `[ml:shadow] ok=true version=${sr.model_version} latencyMs=${shadowResult.latencyMs} count=${sr.strength_predictions.length}`,
+          );
+          shadowStrengthByIndex = day.exercises.map((_ex, idx) => {
+            const pred = sr.strength_predictions[idx];
+            return {
+              modelVersion: sr.model_version,
+              predictedAt: new Date(sr.predicted_at),
+              predictedOneRepMaxKg: pred?.predicted_e1rm_kg ?? null,
+              baselineLastOneRepMaxKg: pred?.baseline_last_e1rm_kg ?? null,
+              adherenceProbability: sr.adherence_prediction?.completion_probability ?? null,
+              baselinePriorRate: sr.adherence_prediction?.baseline_prior_rate ?? null,
+              latencyMs: shadowResult.latencyMs,
+            };
+          });
+        } else {
+          console.warn(
+            `[ml:shadow] ok=false fallback=${shadowResult.fallbackReason ?? 'unknown'} status=${shadowResult.statusCode ?? '-'} latencyMs=${shadowResult.latencyMs}`,
+          );
+        }
+      }
+    }
 
     for (const exercise of day.exercises) {
       const exerciseKey = exercise.exerciseKey || exercise.exerciseId || undefined;
@@ -222,6 +288,9 @@ export class CoachingService {
           ? { estimatedOneRepMaxKg: output.estimatedOneRepMaxKg }
           : {}),
         plateau: output.plateau.isPlateau,
+        ...(shadowStrengthByIndex[docsToCreate.length]
+          ? { shadowPrediction: shadowStrengthByIndex[docsToCreate.length] }
+          : {}),
       });
     }
 

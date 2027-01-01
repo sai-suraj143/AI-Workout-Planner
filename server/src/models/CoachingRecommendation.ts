@@ -23,6 +23,16 @@ export interface ICoachingOutcome {
   averageRpe?: number;
 }
 
+export interface ICoachingShadowPrediction {
+  modelVersion: string;
+  predictedAt: Date;
+  predictedOneRepMaxKg?: number | null;
+  baselineLastOneRepMaxKg?: number | null;
+  adherenceProbability?: number | null;
+  baselinePriorRate?: number | null;
+  latencyMs: number;
+}
+
 export interface ICoachingRecommendation extends Document {
   userId: mongoose.Types.ObjectId;
   planId?: mongoose.Types.ObjectId;
@@ -36,6 +46,7 @@ export interface ICoachingRecommendation extends Document {
   shownAt: Date;
   estimatedOneRepMaxKg?: number;
   plateau: boolean;
+  shadowPrediction?: ICoachingShadowPrediction;
   outcomeWorkoutLogId?: mongoose.Types.ObjectId;
   outcomeExerciseLogId?: string;
   outcomeLoggedAt?: Date;
@@ -73,6 +84,19 @@ const CoachingOutcomeSchema = new Schema<ICoachingOutcome>(
   { _id: false },
 );
 
+const CoachingShadowPredictionSchema = new Schema<ICoachingShadowPrediction>(
+  {
+    modelVersion: { type: String, required: true },
+    predictedAt: { type: Date, required: true },
+    predictedOneRepMaxKg: { type: Number, default: null },
+    baselineLastOneRepMaxKg: { type: Number, default: null },
+    adherenceProbability: { type: Number, default: null },
+    baselinePriorRate: { type: Number, default: null },
+    latencyMs: { type: Number, required: true },
+  },
+  { _id: false },
+);
+
 const CoachingRecommendationSchema = new Schema<ICoachingRecommendation>(
   {
     userId: {
@@ -94,6 +118,7 @@ const CoachingRecommendationSchema = new Schema<ICoachingRecommendation>(
     shownAt: { type: Date, required: true, default: Date.now },
     estimatedOneRepMaxKg: { type: Number },
     plateau: { type: Boolean, default: false },
+    shadowPrediction: { type: CoachingShadowPredictionSchema },
     outcomeWorkoutLogId: {
       type: Schema.Types.ObjectId,
       ref: 'WorkoutLog',

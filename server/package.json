@@ -10,6 +10,7 @@
     "import:exercises": "node dist/scripts/importFreeExerciseDb.js",
     "review:export": "node dist/scripts/exportExerciseReviewShortlist.js",
     "review:apply": "node dist/scripts/applyExerciseReviewApprovals.js",
+    "ml:export": "node dist/scripts/exportMlTrainingData.js",
     "test": "tsc -p tsconfig.test.json && node --test \"dist-test/**/*.test.js\""
   },
   "keywords": [],
